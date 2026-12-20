@@ -39,19 +39,25 @@ jobs:
 
       - name: Spiellogik testen (10-Minuten-Workout per Autopilot und Gegenprobe)
         run: |
-          godot --headless --fixed-fps 120 --audio-driver Dummy -- --autotest | tee run.log
+          godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotest | tee run.log
           blocks=$(grep -c '^RESULT' run.log)
           test "$blocks" -ge 5
           test "$(grep -c '"bumps":0.*"missed":0' run.log)" = "$blocks"
           grep -q '^SESSION Workout 10.*saved=1' run.log
-          godot --headless --fixed-fps 120 --audio-driver Dummy -- --autotest --idle | tee idle.log
+          godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotest --idle | tee idle.log
           test "$(grep -c '"perfect":0' idle.log)" = "$(grep -c '^RESULT' idle.log)"
+
+      - name: VR-Test mit simulierten Controllern (Monado)
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq monado-service libopenxr1-monado libopenxr-loader1 mesa-vulkan-drivers xvfb
+          xvfb-run -a -s "-screen 0 1920x1080x24" tools/xr_smoke_test.sh godot
 
       - name: Exportieren
         run: |
           mkdir -p build/pc build/frame
-          godot --headless --export-release "PC-VR (Linux x86_64)" build/pc/kinetik.x86_64
-          godot --headless --export-release "Steam Frame (Linux arm64)" build/frame/kinetik.arm64
+          godot --headless --xr-mode off --export-release "PC-VR (Linux x86_64)" build/pc/kinetik.x86_64
+          godot --headless --xr-mode off --export-release "Steam Frame (Linux arm64)" build/frame/kinetik.arm64
 
       - uses: actions/upload-artifact@v7
         with:

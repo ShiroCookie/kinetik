@@ -43,10 +43,22 @@ func check(hands: Array, desktop: bool) -> void:
 		var hand := h as Hand
 		var close := hand.global_position.distance_to(global_position) < 0.2
 		if close and (desktop or hand.speed() > 0.8):
-			_cooldown = 0.8
 			hand.rumble(0.6, 0.08)
-			var tw := create_tween()
-			tw.tween_property(self, "scale", Vector3.ONE * 1.25, 0.06)
-			tw.tween_property(self, "scale", Vector3.ONE, 0.12)
-			pressed.emit()
+			press()
 			return
+
+
+## Triggers the button (also used by pointer and gaze selection).
+func press() -> void:
+	if _cooldown > 0.0:
+		return
+	_cooldown = 0.8
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector3.ONE * 1.25, 0.06)
+	tw.tween_property(self, "scale", Vector3.ONE, 0.12)
+	pressed.emit()
+
+
+## Gaze progress 0..1: the ring grows while it is looked at.
+func set_focus(amount: float) -> void:
+	_ring.scale = Vector3.ONE * (1.0 + 0.35 * amount)

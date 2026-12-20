@@ -100,10 +100,21 @@ python3 tools/make_music.py
 
 ```bash
 # Autopilot spielt ein komplettes 10-Minuten-Workout (erwartet: 0 verfehlt, 0 Zusammenstöße)
-godot --headless --fixed-fps 120 --audio-driver Dummy -- --autotest
+godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotest
 # Gegenprobe: Spieler tut nichts (erwartet: alles verfehlt)
-godot --headless --fixed-fps 120 --audio-driver Dummy -- --autotest --idle
+godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotest --idle
 ```
+
+### VR-Test ohne Headset
+`tools/xr_smoke_test.sh` startet das Spiel gegen [Monado](https://monado.freedesktop.org)
+mit simulierten Controllern und prüft, ob beide Controller erkannt und getrackt werden.
+Der automatische Build führt diesen Test bei jedem Push aus.
+
+## Controller werden nicht erkannt?
+Im Menü steht unten eine Diagnosezeile mit Runtime, Controller-Profil und Tracking-Status
+je Hand. Bitte bei Problemen ein Foto davon in ein Issue packen. Ohne Controller lässt
+sich ein Ring auch auswählen, indem man ihn 1,5 Sekunden anschaut. Mit Controller geht
+außer Draufschlagen auch Zeigen + Abzug.
 
 ## Ideen für später
 

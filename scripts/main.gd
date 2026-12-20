@@ -8,6 +8,9 @@ extends Node3D
 const WORKOUT_MINUTES := [10, 20, 30]
 const WEEKDAYS := ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
 
+## Pose actions to try, in order, if a controller delivers no tracking data.
+const POSES := ["grip", "aim", "default"]
+const GAZE_SECONDS := 1.5
 const MIN_REFRESH := 72.0
 const PREFERRED_REFRESH := 90.0
 
@@ -19,6 +22,12 @@ var player_height := 1.75
 var origin: XROrigin3D
 var head: Node3D
 var hands := {}
+var controllers := {}
+var diag_label: Label3D
+var _diag_text := ""
+var _pose_timer := 0.0
+var _gaze_button: PunchButton
+var _gaze_time := 0.0
 var menu: Node3D
 var results: Node3D
 var game: Game
@@ -173,8 +182,10 @@ func _build_player() -> void:
 		for side in ["L", "R"]:
 			var c := XRController3D.new()
 			c.tracker = "left_hand" if side == "L" else "right_hand"
-			c.pose = "grip_pose"
+			c.pose = "grip"
 			origin.add_child(c)
+			controllers[side] = c
+			c.button_pressed.connect(func(action: String): _on_controller_button(side, action))
 			var h := Hand.new()
 			h.setup(side, c)
 			# Fist sits a bit in front of the grip point.
@@ -227,6 +238,9 @@ func _build_menu() -> void:
 	fps_label = Fx.label("", 40, Fx.MUTED, 0.0022)
 	fps_label.position = Vector3(0, h * 0.2, -2.0)
 	menu.add_child(fps_label)
+	diag_label = Fx.label("", 34, Fx.MUTED, 0.0016)
+	diag_label.position = Vector3(0, h * 0.32, -1.6)
+	menu.add_child(diag_label)
 
 	stats_panel = Node3D.new()
 	stats_panel.position = Vector3(-1.5, h * 0.62, -1.3)
@@ -454,9 +468,108 @@ func _process(delta: float) -> void:
 		_shots()
 	if desktop:
 		_desktop_controls(delta)
+	elif not autotest:
+		_check_controller_poses(delta)
+		if game == null:
+			_gaze_select(delta)
+		if menu.visible:
+			_update_diagnostics()
 	if game == null:
 		for b in buttons:
 			b.check(hands.values(), desktop)
+
+
+func _any_hand_tracked() -> bool:
+	for c in controllers.values():
+		if (c as XRController3D).get_has_tracking_data():
+			return true
+	return false
+
+
+## If a controller gives no pose, try the next pose action. Some runtimes
+## only provide some of them for some controllers.
+func _check_controller_poses(delta: float) -> void:
+	_pose_timer += delta
+	if _pose_timer < 1.5:
+		return
+	_pose_timer = 0.0
+	for side in controllers:
+		var c: XRController3D = controllers[side]
+		if c.get_has_tracking_data():
+			continue
+		var next: String = POSES[(POSES.find(c.pose) + 1) % POSES.size()]
+		c.pose = next
+
+
+## Trigger (or A/X) while pointing at a ring selects it, as an alternative to punching.
+func _on_controller_button(side: String, action: String) -> void:
+	if game != null or not action in ["trigger_click", "ax_button", "select_button"]:
+		return
+	var c: XRController3D = controllers[side]
+	var b := _button_on_ray(c.global_position, -c.global_transform.basis.z)
+	if b:
+		(hands[side] as Hand).rumble(0.5, 0.06)
+		b.press()
+
+
+func _button_on_ray(from: Vector3, dir: Vector3) -> PunchButton:
+	var best: PunchButton = null
+	var best_t := INF
+	for b in buttons:
+		if not b.is_visible_in_tree():
+			continue
+		var to := b.global_position - from
+		var t := to.dot(dir)
+		if t <= 0.0:
+			continue
+		if (to - dir * t).length() < 0.2 and t < best_t:
+			best = b
+			best_t = t
+	return best
+
+
+## Without tracked controllers, looking at a ring for a moment selects it.
+func _gaze_select(delta: float) -> void:
+	var target: PunchButton = null
+	if not _any_hand_tracked():
+		target = _button_on_ray(head.global_position, -head.global_transform.basis.z)
+	if target != _gaze_button:
+		if _gaze_button:
+			_gaze_button.set_focus(0.0)
+		_gaze_button = target
+		_gaze_time = 0.0
+	if target == null:
+		return
+	_gaze_time += delta
+	target.set_focus(minf(1.0, _gaze_time / GAZE_SECONDS))
+	if _gaze_time >= GAZE_SECONDS:
+		_gaze_time = 0.0
+		target.set_focus(0.0)
+		select_sfx.play()
+		target.press()
+
+
+## One line per hand: interaction profile, pose in use and tracking state.
+func _update_diagnostics() -> void:
+	var lines: Array[String] = []
+	var info := xr_interface.get_system_info() if xr_interface else {}
+	lines.append("Runtime: %s %s" % [info.get("XRRuntimeName", "?"), info.get("XRRuntimeVersion", "")])
+	for side in ["L", "R"]:
+		var c: XRController3D = controllers.get(side)
+		if c == null:
+			continue
+		var tracker := XRServer.get_tracker(c.tracker) as XRPositionalTracker
+		var profile := tracker.profile if tracker and tracker.profile != "" else "kein Profil"
+		lines.append("%s: %s · %s · %s" % [
+			"Links" if side == "L" else "Rechts", profile.get_file(), c.pose,
+			"getrackt" if c.get_has_tracking_data() else "NICHT getrackt"])
+	if not _any_hand_tracked():
+		lines.append("Ohne Controller: einen Ring %.1f s anschauen" % GAZE_SECONDS)
+	var text := "\n".join(lines)
+	if text != _diag_text:
+		_diag_text = text
+		diag_label.text = text
+		print("Kinetik Diagnose: ", text.replace("\n", " | "))
 
 
 func _unhandled_input(event: InputEvent) -> void:
