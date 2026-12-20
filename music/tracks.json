@@ -1,0 +1,250 @@
+[
+ {
+  "id": "morgenlicht",
+  "title": "Morgenlicht",
+  "role": "warmup",
+  "bpm": 100,
+  "length": 96.0,
+  "audio": "res://music/morgenlicht.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 12,
+    "energy": 1
+   },
+   {
+    "bars": 12,
+    "energy": 1
+   },
+   {
+    "bars": 8,
+    "energy": 2
+   },
+   {
+    "bars": 4,
+    "energy": 0
+   }
+  ]
+ },
+ {
+  "id": "neon_puls",
+  "title": "Neon-Puls",
+  "role": "main",
+  "bpm": 128,
+  "length": 90.0,
+  "audio": "res://music/neon_puls.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 8,
+    "energy": 1
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 12,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   }
+  ]
+ },
+ {
+  "id": "tiefgang",
+  "title": "Tiefgang",
+  "role": "main",
+  "bpm": 116,
+  "length": 82.759,
+  "audio": "res://music/tiefgang.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 12,
+    "energy": 2
+   },
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   }
+  ]
+ },
+ {
+  "id": "hochspannung",
+  "title": "Hochspannung",
+  "role": "main",
+  "bpm": 136,
+  "length": 91.765,
+  "audio": "res://music/hochspannung.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 8,
+    "energy": 2
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   }
+  ]
+ },
+ {
+  "id": "glasfaser",
+  "title": "Glasfaser",
+  "role": "main",
+  "bpm": 122,
+  "length": 102.295,
+  "audio": "res://music/glasfaser.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 8,
+    "energy": 1
+   },
+   {
+    "bars": 16,
+    "energy": 2
+   },
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   }
+  ]
+ },
+ {
+  "id": "nachtfahrt",
+  "title": "Nachtfahrt",
+  "role": "main",
+  "bpm": 110,
+  "length": 87.273,
+  "audio": "res://music/nachtfahrt.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 12,
+    "energy": 2
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   }
+  ]
+ },
+ {
+  "id": "sturmfront",
+  "title": "Sturmfront",
+  "role": "main",
+  "bpm": 140,
+  "length": 82.286,
+  "audio": "res://music/sturmfront.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 1
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 20,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   }
+  ]
+ },
+ {
+  "id": "ausklang",
+  "title": "Ausklang",
+  "role": "cooldown",
+  "bpm": 90,
+  "length": 85.333,
+  "audio": "res://music/ausklang.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 16,
+    "energy": 1
+   },
+   {
+    "bars": 8,
+    "energy": 0
+   },
+   {
+    "bars": 4,
+    "energy": 0
+   }
+  ]
+ }
+]

@@ -5,10 +5,8 @@ extends Node3D
 ## Desktop controls (no headset): mouse = aim, left/right click = punch with
 ## left/right hand, C = squat, A / D = lean left / right, Esc = menu.
 
-const TRACKS := [
-	{"map": "res://music/neon_puls.json", "label": "Neon-Puls\nRhythmus", "color": Fx.LEFT},
-	{"map": "res://music/tiefgang.json", "label": "Tiefgang\nAusweichen", "color": Fx.RIGHT},
-]
+const WORKOUT_MINUTES := [10, 20, 30]
+const WEEKDAYS := ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
 
 const MIN_REFRESH := 72.0
 const PREFERRED_REFRESH := 90.0
@@ -28,7 +26,11 @@ var buttons: Array[PunchButton] = []
 var select_sfx: AudioStreamPlayer
 var height_label: Label3D
 var fps_label: Label3D
-var last_map := ""
+var tracks: Array = []
+var store := StatsStore.new()
+var stats_panel: Node3D
+## The running session: one or more blocks (track + mode + intensity).
+var session := {}
 var _autotest_queue: Array = []
 var shot_dir := ""
 var _shot_step := 0
@@ -40,12 +42,22 @@ var _aim := Vector3(0, 1.4, -0.6)
 
 
 func _ready() -> void:
-	autotest = "--autotest" in OS.get_cmdline_user_args()
-	idle_test = "--idle" in OS.get_cmdline_user_args()
-	for a in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	autotest = "--autotest" in args
+	idle_test = "--idle" in args
+	for a in args:
 		if a.begins_with("--shots="):
 			shot_dir = a.substr(8)
 			autotest = true
+	tracks = JSON.parse_string(FileAccess.get_file_as_string("res://music/tracks.json"))
+	if autotest:
+		# Tests never touch the player's real statistics.
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://kinetik_stats_test.json"))
+		store.load_file("user://kinetik_stats_test.json")
+		if shot_dir != "":
+			_seed_demo_stats()
+	else:
+		store.load_file()
 	_setup_xr()
 	_build_arena()
 	_build_player()
@@ -61,9 +73,8 @@ func _ready() -> void:
 		head.rotation_degrees.x = -14.0
 	elif autotest:
 		desktop = false
-		for t in TRACKS:
-			_autotest_queue.append(t["map"])
-		_start(_autotest_queue.pop_front())
+		_autotest_queue = ["Workout 10"]
+		_start_session(_autotest_queue.pop_front())
 
 
 func _setup_xr() -> void:
@@ -199,28 +210,87 @@ func _build_menu() -> void:
 	sub.position = Vector3(0, h * 1.12, -3.0)
 	menu.add_child(sub)
 
-	var xs := [-0.45, 0.0, 0.45]
-	for i in TRACKS.size():
-		var b := PunchButton.new()
-		b.setup(TRACKS[i]["label"], TRACKS[i]["color"])
-		b.position = Vector3(xs[i], h * 0.8, -0.6)
-		var map_path: String = TRACKS[i]["map"]
-		b.pressed.connect(func(): _start(map_path))
-		menu.add_child(b)
-		buttons.append(b)
-	var cal := PunchButton.new()
-	cal.setup("Höhe\nkalibrieren", Fx.GOOD)
-	cal.position = Vector3(xs[2], h * 0.8, -0.6)
-	cal.pressed.connect(_calibrate)
-	menu.add_child(cal)
-	buttons.append(cal)
+	var xs := [-0.42, 0.0, 0.42]
+	# Upper row: guided workouts. Lower row: free play and calibration.
+	for i in WORKOUT_MINUTES.size():
+		var kind := "Workout %d" % WORKOUT_MINUTES[i]
+		_menu_button("Workout\n%d Min" % WORKOUT_MINUTES[i], Fx.RIGHT, Vector3(xs[i], h * 0.92, -0.6),
+			func(): _start_session(kind))
+	_menu_button("Rhythmus\nfrei", Fx.LEFT, Vector3(xs[0], h * 0.6, -0.6), func(): _start_session("Rhythmus"))
+	_menu_button("Ausweichen\nfrei", Fx.LEFT, Vector3(xs[1], h * 0.6, -0.6), func(): _start_session("Ausweichen"))
+	_menu_button("Höhe\nkalibrieren", Fx.GOOD, Vector3(xs[2], h * 0.6, -0.6), _calibrate)
+
 	height_label = Fx.label("", 48, Fx.MUTED, 0.0022)
 	height_label.position = Vector3(0, h * 1.03, -3.0)
 	menu.add_child(height_label)
 	_update_height_label()
 	fps_label = Fx.label("", 40, Fx.MUTED, 0.0022)
-	fps_label.position = Vector3(0, h * 0.25, -2.0)
+	fps_label.position = Vector3(0, h * 0.2, -2.0)
 	menu.add_child(fps_label)
+
+	stats_panel = Node3D.new()
+	stats_panel.position = Vector3(-1.5, h * 0.62, -1.3)
+	stats_panel.rotation_degrees.y = 50.0
+	menu.add_child(stats_panel)
+	_refresh_stats()
+
+
+func _menu_button(text: String, color: Color, pos: Vector3, action: Callable) -> void:
+	var b := PunchButton.new()
+	b.setup(text, color)
+	b.position = pos
+	b.pressed.connect(action)
+	menu.add_child(b)
+	buttons.append(b)
+
+
+## Rebuilds the statistics board: streak, weekly goal and the last 7 days.
+func _refresh_stats() -> void:
+	for c in stats_panel.get_children():
+		c.queue_free()
+	var week := store.week_minutes()
+	var goal := store.weekly_goal_min
+	var text := "STATISTIK\n\nSerie: %d %s\nDiese Woche: %d / %d Min\n%d Trainings · %d kcal gesamt" % [
+		store.streak(), "Tag" if store.streak() == 1 else "Tage", int(week), goal,
+		store.sessions.size(), int(store.total_kcal())]
+	var l := Fx.label(text, 52, Fx.TEXT, 0.0013)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	l.position = Vector3(0, 0.75, 0)
+	stats_panel.add_child(l)
+
+	# Weekly goal progress bar.
+	var bar_w := 0.9
+	var frac := clampf(week / maxf(1.0, goal), 0.0, 1.0)
+	var bg := BoxMesh.new()
+	bg.size = Vector3(bar_w, 0.035, 0.01)
+	stats_panel.add_child(Fx.mesh(bg, Fx.flat_mat(Color("1e293b")), Vector3(0, 0.28, 0)))
+	if frac > 0.0:
+		var fg := BoxMesh.new()
+		fg.size = Vector3(bar_w * frac, 0.037, 0.012)
+		var col := Fx.GOOD if frac >= 1.0 else Fx.RIGHT
+		stats_panel.add_child(Fx.mesh(fg, Fx.glow_mat(col, 1.2), Vector3(-bar_w * (1.0 - frac) / 2.0, 0.28, 0.002)))
+
+	# Minutes per day for the last 7 days.
+	var days := store.last7()
+	var top := 30.0
+	for m in days:
+		top = maxf(top, m)
+	var now := int(Time.get_unix_time_from_system()) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	for i in 7:
+		var x := -0.39 + i * 0.13
+		var hgt := 0.32 * float(days[i]) / top
+		var day_name: String = WEEKDAYS[Time.get_date_dict_from_unix_time(now - (6 - i) * 86400)["weekday"]]
+		if hgt > 0.0:
+			var col := BoxMesh.new()
+			col.size = Vector3(0.08, hgt, 0.02)
+			var c := Fx.LEFT if i < 6 else Fx.RIGHT
+			stats_panel.add_child(Fx.mesh(col, Fx.glow_mat(c, 1.0), Vector3(x, -0.18 + hgt / 2.0, 0)))
+		var dl := Fx.label(day_name, 36, Fx.MUTED, 0.0018)
+		dl.position = Vector3(x, -0.24, 0)
+		stats_panel.add_child(dl)
+	var cap := Fx.label("Minuten pro Tag", 36, Fx.MUTED, 0.0018)
+	cap.position = Vector3(0, 0.2, 0)
+	stats_panel.add_child(cap)
 
 
 func _build_results() -> void:
@@ -228,18 +298,18 @@ func _build_results() -> void:
 	add_child(results)
 	var panel := Fx.label("", 64, Fx.TEXT, 0.0024)
 	panel.name = "Panel"
-	panel.position = Vector3(0, player_height * 1.05, -2.6)
+	panel.position = Vector3(0, player_height * 1.1, -2.6)
 	results.add_child(panel)
 	var again := PunchButton.new()
 	again.setup("Nochmal", Fx.RIGHT)
 	again.position = Vector3(-0.25, player_height * 0.8, -0.6)
-	again.pressed.connect(func(): _start(last_map))
+	again.pressed.connect(func(): _start_session(session.get("kind", "Workout 10")))
 	results.add_child(again)
 	buttons.append(again)
 	var back := PunchButton.new()
 	back.setup("Menü", Fx.LEFT)
 	back.position = Vector3(0.25, player_height * 0.8, -0.6)
-	back.pressed.connect(func(): _show(menu))
+	back.pressed.connect(_back_to_menu)
 	results.add_child(back)
 	buttons.append(back)
 
@@ -262,36 +332,117 @@ func _update_height_label() -> void:
 	height_label.text = "Körpergröße: %.2f m · gerade hinstellen und kalibrieren" % player_height
 
 
-func _start(map_path: String) -> void:
+func _back_to_menu() -> void:
+	_refresh_stats()
+	_show(menu)
+
+
+func _tracks_with_role(role: String) -> Array:
+	return tracks.filter(func(t): return t["role"] == role)
+
+
+## A guided workout: warm-up, main blocks with rising then falling
+## intensity, cool-down. Blocks are added until the time is filled.
+func _plan_workout(minutes: int) -> Array:
+	var warm: Dictionary = _tracks_with_role("warmup")[0]
+	var cool: Dictionary = _tracks_with_role("cooldown")[0]
+	var mains := _tracks_with_role("main")
+	if not autotest:
+		mains.shuffle()
+	var modes := ["rhythmus", "ausweichen", "mix"]
+	var budget := minutes * 60.0 - float(warm["length"]) - float(cool["length"])
+	var middle: Array = []
+	var used := 0.0
+	var i := 0
+	while used < budget - 30.0:
+		var tr: Dictionary = mains[i % mains.size()]
+		middle.append({"track": tr, "mode": modes[i % modes.size()], "intensity": 2})
+		used += float(tr["length"])
+		i += 1
+	for k in middle.size():
+		var frac := float(k) / middle.size()
+		if frac < 0.25:
+			middle[k]["intensity"] = 1 if minutes >= 20 else 2
+		elif frac < 0.75 and minutes >= 20:
+			middle[k]["intensity"] = 3
+	return [{"track": warm, "mode": "warmup", "intensity": 1}] + middle + [{"track": cool, "mode": "cooldown", "intensity": 1}]
+
+
+func _start_session(kind: String) -> void:
 	select_sfx.play()
-	last_map = map_path
+	var blocks: Array = []
+	if kind.begins_with("Workout"):
+		blocks = _plan_workout(int(kind.split(" ")[1]))
+	else:
+		var mains := _tracks_with_role("main")
+		var mode := "rhythmus" if kind == "Rhythmus" else "ausweichen"
+		blocks = [{"track": mains[randi() % mains.size()], "mode": mode, "intensity": 2}]
+	session = {"kind": kind, "blocks": blocks, "index": 0, "totals": {}}
+	if not desktop and not autotest:
+		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
+	_start_block()
+
+
+func _start_block() -> void:
 	_show(null)
 	if game:
 		game.queue_free()
-	if not desktop and not autotest:
-		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
+	var blocks: Array = session["blocks"]
+	var idx: int = session["index"]
+	var b: Dictionary = blocks[idx]
+	var info := ""
+	var lead := Game.LEAD_IN
+	if blocks.size() > 1:
+		info = "%s · Block %d / %d" % [session["kind"], idx + 1, blocks.size()]
+		# Short breather between blocks.
+		if idx > 0:
+			lead = 8.0
 	game = Game.new()
 	add_child(game)
-	game.start(self, map_path)
-	game.finished.connect(_on_finished)
+	game.start(self, b["track"], b["mode"], b["intensity"], info, lead)
+	game.finished.connect(_on_block_finished)
 
 
-func _on_finished(stats: Dictionary) -> void:
-	var hits: int = stats["perfect"] + stats["good"] + stats["ok"]
-	var quote := 100.0 * hits / maxf(1.0, stats["punches"])
-	var text := "%s geschafft!\n\n%d Punkte · beste Combo %d\nTreffer %d / %d (%.0f %%) · davon perfekt %d\nKniebeugen %d · ausgewichen %d / %d\nca. %d kcal in %s (grobe Schätzung)" % [
-		stats["title"], stats["score"], stats["max_combo"], hits, stats["punches"], quote,
-		stats["perfect"], stats["squats"], stats["dodges"], stats["obstacles"],
-		int(stats["kcal"]), Game._fmt(stats["seconds"])]
-	(results.get_node("Panel") as Label3D).text = text
+func _on_block_finished(stats: Dictionary) -> void:
 	print("RESULT ", JSON.stringify(stats))
+	var totals: Dictionary = session["totals"]
+	for key in stats:
+		if key == "title":
+			continue
+		if key == "max_combo":
+			totals[key] = maxi(int(totals.get(key, 0)), int(stats[key]))
+		else:
+			totals[key] = totals.get(key, 0) + stats[key]
 	game.queue_free()
 	game = null
+	session["index"] += 1
+	if session["index"] < session["blocks"].size():
+		_start_block()
+		return
+	_finish_session()
+
+
+func _finish_session() -> void:
+	var t: Dictionary = session["totals"]
+	var kind: String = session["kind"]
+	var best_before := store.best_score(kind)
+	store.add_session(kind, t)
+	var hits: int = t["perfect"] + t["good"] + t["ok"]
+	var quote := 100.0 * hits / maxf(1.0, t["punches"])
+	var record := "  NEUER REKORD!" if t["score"] > best_before else ""
+	var text := "%s geschafft!\n\n%d Punkte%s · beste Combo %d\nTreffer %d / %d (%.0f %%) · davon perfekt %d\nKniebeugen %d · ausgewichen %d / %d\nca. %d kcal in %s (grobe Schätzung)\n\nSerie: %d Tage · Woche: %d / %d Min" % [
+		kind, t["score"], record, t["max_combo"], hits, t["punches"], quote,
+		t["perfect"], t["squats"], t["dodges"], t["obstacles"],
+		int(t["kcal"]), Game._fmt(t["seconds"]),
+		store.streak(), int(store.week_minutes()), store.weekly_goal_min]
+	(results.get_node("Panel") as Label3D).text = text
+	print("SESSION %s blocks=%d minutes=%.1f streak=%d week=%.1f saved=%d" % [
+		kind, session["blocks"].size(), t["seconds"] / 60.0, store.streak(), store.week_minutes(), store.sessions.size()])
 	if autotest:
 		if _autotest_queue.is_empty():
 			get_tree().quit()
 		else:
-			_start(_autotest_queue.pop_front())
+			_start_session(_autotest_queue.pop_front())
 		return
 	_show(results)
 
@@ -312,7 +463,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and game:
 		game.queue_free()
 		game = null
-		_show(menu)
+		_back_to_menu()
 	if not desktop:
 		return
 	if event is InputEventMouseButton and event.pressed:
@@ -350,23 +501,40 @@ func _desktop_controls(delta: float) -> void:
 func _shots() -> void:
 	_frames += 1
 	var steps := [
-		["menu", "", 0.0],
-		["rhythmus", "res://music/neon_puls.json", 22.15],
-		["ausweichen", "res://music/tiefgang.json", 15.9],
+		["menu", "", "", 0.0],
+		["rhythmus", "neon_puls", "rhythmus", 22.15],
+		["ausweichen", "tiefgang", "ausweichen", 15.9],
 	]
 	if _shot_step >= steps.size():
 		get_tree().quit()
 		return
 	var step: Array = steps[_shot_step]
 	if step[1] == "":
+		# Step back a little so the whole menu fits the flat screenshot.
+		head.position = Vector3(0.25, player_height * 0.93, 1.0)
 		if _frames == 30:
 			_save_shot(step[0])
 		return
 	if game == null:
-		_start(step[1])
+		var track: Dictionary = tracks.filter(func(t): return t["id"] == step[1])[0]
+		game = Game.new()
+		add_child(game)
+		_show(null)
+		game.start(self, track, step[2], 3)
 		return
-	if game.song_time >= step[2] and not _shooting:
+	if game.song_time >= step[3] and not _shooting:
 		_save_shot(step[0])
+
+
+## Example history so the screenshot shows a filled statistics board.
+func _seed_demo_stats() -> void:
+	var demo := {"perfect": 150, "good": 20, "ok": 5, "score": 90000, "punches": 190, "squats": 30, "kcal": 120.0}
+	for d in [6, 5, 3, 2, 1]:
+		var s := demo.duplicate()
+		s["seconds"] = 600.0 + d * 240.0
+		store.add_session("Workout 20", s)
+		store.sessions[-1]["date"] = StatsStore.day_offset(d)
+	store.save()
 
 
 var _shooting := false

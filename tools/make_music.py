@@ -8,7 +8,6 @@ Run from the project root:  python3 tools/make_music.py
 """
 import json
 import os
-import random
 
 import numpy as np
 
@@ -90,26 +89,17 @@ def add(buf, sig, start):
     buf[i:j] += sig[: j - i]
 
 
-# Chords as MIDI root + triad; A minor flavoured pop progression.
-PROGRESSION = [
-    (45, [57, 60, 64]),  # Am
-    (41, [53, 57, 60]),  # F
-    (48, [55, 60, 64]),  # C
-    (43, [55, 59, 62]),  # G
-]
-
-
-def render(sections, bpm, seed):
+def render(sections, bpm, seed, progression):
     rng = np.random.default_rng(seed)
     beat = 60.0 / bpm
     bar = beat * 4
-    bars = [s for sec in sections for s in [sec] * sec["bars"]]
+    bars = [s for sc in sections for s in [sc] * sc["bars"]]
     total = len(bars) * bar + 2.0
     buf = np.zeros(int(total * SR))
     for b, sec in enumerate(bars):
         t0 = b * bar
-        root, chord = PROGRESSION[b % 4]
-        on = sec["parts"]
+        root, chord = progression[b % 4]
+        on = ENERGY_PARTS[sec["energy"]]
         for q in range(4):
             tq = t0 + q * beat
             if "kick" in on:
@@ -149,131 +139,54 @@ def write_wav(path, data):
         w.writeframes(pcm.tobytes())
 
 
-# ---------- beat maps -------------------------------------------------------
-# Event types:
-#   punch: hand L/R, kind jab|hook|upper, x/y offsets (metres) from the hand's lane
-#   bar:   horizontal bar at head height, player must squat under it
-#   wall:  side L/R, a wall covering that half, player must lean/step away
+# ---------- tracks ----------------------------------------------------------
+# Beat maps are no longer written here: the game builds them at runtime
+# (scripts/map_gen.gd) from each track's BPM and section energies, so every
+# track can be played in every mode. Energy: 0 calm, 1 groove, 2 full, 3 peak.
+
+ENERGY_PARTS = {
+    0: {"pad", "hats"},
+    1: {"kick", "hats", "bass"},
+    2: {"kick", "snare", "hats", "bass", "arp"},
+    3: {"kick", "snare", "hats", "hats16", "bass", "arp", "pad"},
+}
+
+PROGRESSIONS = {
+    "am": [(45, [57, 60, 64]), (41, [53, 57, 60]), (48, [55, 60, 64]), (43, [55, 59, 62])],
+    "em": [(40, [52, 55, 59]), (36, [48, 52, 55]), (43, [55, 59, 62]), (38, [50, 54, 57])],
+    "dm": [(38, [50, 53, 57]), (46, [50, 53, 58]), (41, [53, 57, 60]), (45, [52, 57, 61])],
+    "c": [(36, [48, 52, 55]), (43, [55, 59, 62]), (45, [57, 60, 64]), (41, [53, 57, 60])],
+    "fm": [(41, [53, 56, 60]), (37, [49, 53, 56]), (44, [56, 60, 63]), (39, [51, 55, 58])],
+}
 
 
-def punch(t, hand, kind="jab", y=0.0):
-    return {"t": round(t, 4), "type": "punch", "hand": hand, "kind": kind, "y": y}
-
-
-def map_neon_puls(bpm, sections):
-    beat = 60.0 / bpm
-    bar = beat * 4
-    ev = []
-    b = 0
-    for sec in sections:
-        for i in range(sec["bars"]):
-            t0 = b * bar
-            name = sec["name"]
-            if name == "intro" and i >= 2:
-                ev += [punch(t0, "L"), punch(t0 + 2 * beat, "R")]
-            elif name == "build":
-                for q in range(4):
-                    ev.append(punch(t0 + q * beat, "L" if q % 2 == 0 else "R"))
-            elif name in ("drop", "drop2"):
-                if i % 4 == 3:
-                    ev += [
-                        punch(t0, "L", "upper", -0.12),
-                        punch(t0 + beat, "R", "upper", -0.12),
-                        punch(t0 + 2 * beat, "L"),
-                        punch(t0 + 2.5 * beat, "R"),
-                        punch(t0 + 3 * beat, "L"),
-                    ]
-                else:
-                    ev += [
-                        punch(t0, "L"),
-                        punch(t0 + beat, "R"),
-                        punch(t0 + 2 * beat, "L", "hook"),
-                        punch(t0 + 3 * beat, "R", "hook"),
-                    ]
-                    if name == "drop2" and i % 2 == 1:
-                        ev.append(punch(t0 + 3.5 * beat, "L"))
-            elif name == "break":
-                if i == 2:
-                    ev.append({"t": round(t0, 4), "type": "bar"})
-                else:
-                    ev += [punch(t0, "L", "upper", -0.12), punch(t0 + 2 * beat, "R", "upper", -0.12)]
-            elif name == "outro" and i < 3:
-                ev += [punch(t0, "R"), punch(t0 + 2 * beat, "L")]
-            b += 1
-    return ev
-
-
-def map_tiefgang(bpm, sections):
-    beat = 60.0 / bpm
-    bar = beat * 4
-    ev = []
-    b = 0
-    wall_side = "L"
-    for sec in sections:
-        for i in range(sec["bars"]):
-            t0 = b * bar
-            name = sec["name"]
-            if name == "intro" and i >= 2:
-                ev += [punch(t0, "L"), punch(t0 + 2 * beat, "R")]
-            elif name in ("main", "main2"):
-                step = i % 4
-                if step == 0:
-                    ev.append({"t": round(t0, 4), "type": "bar"})
-                    ev += [punch(t0 + 2 * beat, "L"), punch(t0 + 3 * beat, "R")]
-                elif step == 1:
-                    ev.append({"t": round(t0, 4), "type": "wall", "side": wall_side})
-                    wall_side = "R" if wall_side == "L" else "L"
-                    ev += [punch(t0 + 2 * beat, "L", "hook"), punch(t0 + 3 * beat, "R", "hook")]
-                elif step == 2:
-                    ev.append({"t": round(t0, 4), "type": "bar"})
-                    if name == "main2":
-                        ev.append({"t": round(t0 + 2 * beat, 4), "type": "bar"})
-                    else:
-                        ev += [punch(t0 + 2 * beat, "R"), punch(t0 + 3 * beat, "L")]
-                else:
-                    ev.append({"t": round(t0, 4), "type": "wall", "side": wall_side})
-                    wall_side = "R" if wall_side == "L" else "L"
-                    ev += [punch(t0 + 2 * beat, "L", "upper", -0.12), punch(t0 + 3 * beat, "R", "upper", -0.12)]
-            elif name == "break":
-                ev += [punch(t0, "L"), punch(t0 + 2 * beat, "R")]
-            elif name == "outro" and i < 3:
-                ev += [punch(t0, "R"), punch(t0 + 2 * beat, "L")]
-            b += 1
-    return ev
+def sec(name, bars, energy):
+    return {"name": name, "bars": bars, "energy": energy}
 
 
 TRACKS = [
-    {
-        "id": "neon_puls",
-        "title": "Neon-Puls",
-        "subtitle": "Rhythmus",
-        "bpm": 128,
-        "seed": 1,
-        "sections": [
-            {"name": "intro", "bars": 4, "parts": {"pad", "hats"}},
-            {"name": "build", "bars": 8, "parts": {"kick", "hats", "bass"}},
-            {"name": "drop", "bars": 16, "parts": {"kick", "snare", "hats", "hats16", "bass", "arp"}},
-            {"name": "break", "bars": 4, "parts": {"pad", "arp"}},
-            {"name": "drop2", "bars": 12, "parts": {"kick", "snare", "hats", "hats16", "bass", "arp", "pad"}},
-            {"name": "outro", "bars": 4, "parts": {"kick", "pad"}},
-        ],
-        "mapper": map_neon_puls,
-    },
-    {
-        "id": "tiefgang",
-        "title": "Tiefgang",
-        "subtitle": "Ausweichen",
-        "bpm": 116,
-        "seed": 2,
-        "sections": [
-            {"name": "intro", "bars": 4, "parts": {"pad", "kick"}},
-            {"name": "main", "bars": 12, "parts": {"kick", "snare", "hats", "bass"}},
-            {"name": "break", "bars": 4, "parts": {"pad", "arp", "hats"}},
-            {"name": "main2", "bars": 16, "parts": {"kick", "snare", "hats", "hats16", "bass", "arp"}},
-            {"name": "outro", "bars": 4, "parts": {"kick", "pad"}},
-        ],
-        "mapper": map_tiefgang,
-    },
+    {"id": "morgenlicht", "title": "Morgenlicht", "role": "warmup", "bpm": 100, "seed": 11, "key": "c",
+     "sections": [sec("intro", 4, 0), sec("a", 12, 1), sec("b", 12, 1), sec("c", 8, 2), sec("outro", 4, 0)]},
+    {"id": "neon_puls", "title": "Neon-Puls", "role": "main", "bpm": 128, "seed": 1, "key": "am",
+     "sections": [sec("intro", 4, 0), sec("build", 8, 1), sec("drop", 16, 3), sec("break", 4, 0),
+                  sec("drop2", 12, 3), sec("outro", 4, 1)]},
+    {"id": "tiefgang", "title": "Tiefgang", "role": "main", "bpm": 116, "seed": 2, "key": "em",
+     "sections": [sec("intro", 4, 0), sec("main", 12, 2), sec("break", 4, 0), sec("main2", 16, 3),
+                  sec("outro", 4, 1)]},
+    {"id": "hochspannung", "title": "Hochspannung", "role": "main", "bpm": 136, "seed": 3, "key": "dm",
+     "sections": [sec("intro", 4, 0), sec("build", 8, 2), sec("drop", 16, 3), sec("break", 4, 1),
+                  sec("drop2", 16, 3), sec("outro", 4, 1)]},
+    {"id": "glasfaser", "title": "Glasfaser", "role": "main", "bpm": 122, "seed": 4, "key": "c",
+     "sections": [sec("intro", 4, 0), sec("a", 8, 1), sec("b", 16, 2), sec("break", 4, 0),
+                  sec("c", 16, 3), sec("outro", 4, 1)]},
+    {"id": "nachtfahrt", "title": "Nachtfahrt", "role": "main", "bpm": 110, "seed": 5, "key": "fm",
+     "sections": [sec("intro", 4, 0), sec("a", 12, 2), sec("break", 4, 1), sec("b", 16, 3),
+                  sec("outro", 4, 1)]},
+    {"id": "sturmfront", "title": "Sturmfront", "role": "main", "bpm": 140, "seed": 6, "key": "em",
+     "sections": [sec("intro", 4, 1), sec("drop", 16, 3), sec("break", 4, 0), sec("drop2", 20, 3),
+                  sec("outro", 4, 1)]},
+    {"id": "ausklang", "title": "Ausklang", "role": "cooldown", "bpm": 90, "seed": 7, "key": "am",
+     "sections": [sec("intro", 4, 0), sec("a", 16, 1), sec("b", 8, 0), sec("outro", 4, 0)]},
 ]
 
 
@@ -295,28 +208,44 @@ def make_sfx():
     write_wav(os.path.join(ROOT, "sfx", "select.wav"), select * 0.5)
 
 
+def encode(wav_path):
+    """Compress to Ogg Vorbis with ffmpeg if available, else keep the WAV."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        return wav_path
+    ogg = wav_path[:-4] + ".ogg"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav_path, "-c:a", "libvorbis", "-q:a", "4", ogg],
+                   check=True)
+    os.remove(wav_path)
+    return ogg
+
+
 def main():
-    random.seed(0)
-    os.makedirs(os.path.join(ROOT, "music"), exist_ok=True)
+    out = os.path.join(ROOT, "music")
+    os.makedirs(out, exist_ok=True)
+    for old in os.listdir(out):
+        if old.endswith((".wav", ".ogg", ".json", ".import")):
+            os.remove(os.path.join(out, old))
+    index = []
     for tr in TRACKS:
-        audio, length = render(tr["sections"], tr["bpm"], tr["seed"])
-        write_wav(os.path.join(ROOT, "music", tr["id"] + ".wav"), audio)
-        events = sorted(tr["mapper"](tr["bpm"], tr["sections"]), key=lambda e: e["t"])
-        meta = {
+        audio, length = render(tr["sections"], tr["bpm"], tr["seed"], PROGRESSIONS[tr["key"]])
+        wav = os.path.join(out, tr["id"] + ".wav")
+        write_wav(wav, audio)
+        path = encode(wav)
+        index.append({
+            "id": tr["id"],
             "title": tr["title"],
-            "subtitle": tr["subtitle"],
+            "role": tr["role"],
             "bpm": tr["bpm"],
             "length": round(length, 3),
-            "audio": "res://music/%s.wav" % tr["id"],
-            "events": events,
-        }
-        with open(os.path.join(ROOT, "music", tr["id"] + ".json"), "w") as f:
-            json.dump(meta, f, indent=1)
-        kinds = {}
-        for e in events:
-            k = e["type"] if e["type"] != "punch" else e["kind"]
-            kinds[k] = kinds.get(k, 0) + 1
-        print("%s: %.1f s, %d events %s" % (tr["title"], length, len(events), kinds))
+            "audio": "res://music/" + os.path.basename(path),
+            "sections": [{"bars": s["bars"], "energy": s["energy"]} for s in tr["sections"]],
+        })
+        print("%-13s %3d BPM  %5.1f s" % (tr["title"], tr["bpm"], length))
+    with open(os.path.join(out, "tracks.json"), "w") as f:
+        json.dump(index, f, indent=1)
     make_sfx()
 
 

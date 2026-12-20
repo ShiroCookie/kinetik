@@ -37,12 +37,15 @@ jobs:
       - name: Projekt importieren
         run: godot --headless --import
 
-      - name: Spiellogik testen (Autopilot und Gegenprobe)
+      - name: Spiellogik testen (10-Minuten-Workout per Autopilot und Gegenprobe)
         run: |
           godot --headless --fixed-fps 120 --audio-driver Dummy -- --autotest | tee run.log
-          test "$(grep -c '"bumps":0.*"missed":0' run.log)" = "2"
+          blocks=$(grep -c '^RESULT' run.log)
+          test "$blocks" -ge 5
+          test "$(grep -c '"bumps":0.*"missed":0' run.log)" = "$blocks"
+          grep -q '^SESSION Workout 10.*saved=1' run.log
           godot --headless --fixed-fps 120 --audio-driver Dummy -- --autotest --idle | tee idle.log
-          test "$(grep -c '"combo":0,"dodges":0' idle.log)" = "2"
+          test "$(grep -c '"perfect":0' idle.log)" = "$(grep -c '^RESULT' idle.log)"
 
       - name: Exportieren
         run: |

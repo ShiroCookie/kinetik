@@ -26,6 +26,7 @@ var bump_sfx: AudioStreamPlayer
 var hud: Label3D
 var big: Label3D
 var done := false
+var block_info := ""
 
 var stats := {
 	"title": "",
@@ -46,13 +47,16 @@ var stats := {
 }
 
 
-func start(p_main: Node, map_path: String) -> void:
+## track: an entry of music/tracks.json. info: a line shown before the start,
+## e.g. "Block 2 / 6". lead_in: seconds of countdown before the music.
+func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info := "", lead_in := LEAD_IN) -> void:
 	main = p_main
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(map_path))
-	map = parsed as Dictionary
-	events = map["events"]
-	length = float(map["length"])
-	stats["title"] = map["title"]
+	map = track
+	block_info = info
+	song_time = -lead_in
+	events = MapGen.generate(track, mode, intensity, randi() if not main.autotest else 42)
+	length = float(track["length"])
+	stats["title"] = "%s · %s" % [track["title"], MapGen.MODE_NAMES[mode]]
 	for e in events:
 		if e["type"] == "punch":
 			stats["punches"] += 1
@@ -125,6 +129,7 @@ func _spawn() -> void:
 			var x := -0.22 if e["hand"] == "L" else 0.22
 			if e["kind"] == "hook":
 				x *= 1.5
+			x += float(e.get("x", 0.0))
 			target.set_meta("base", Vector3(x, h * 0.8 + float(e.get("y", 0.0)), 0))
 			add_child(target)
 			targets.append(target)
@@ -237,6 +242,8 @@ func _update_hud() -> void:
 		_fmt(t), _fmt(length), int(stats["kcal"]), Engine.get_frames_per_second()]
 	if song_time < 0.0:
 		big.text = str(ceili(-song_time))
+		if block_info != "":
+			hud.text = "%s\nAls Nächstes: %s" % [block_info, stats["title"]]
 	elif song_time < 0.8:
 		big.text = "LOS!"
 	else:
