@@ -39,7 +39,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 
 ### Wochenziel ändern
 Die Statistik liegt in `kinetik_stats.json` im Godot-Benutzerordner. Unter Linux ist das
-`~/.local/share/godot/app_userdata/Kinetik/`, unter Windows `%APPDATA%\Godot\app_userdata\Kinetik\`.
+`~/.local/share/godot/app_userdata/Kinetik/`.
 Dort `weekly_goal_min` anpassen.
 
 ## Builds herunterladen
@@ -50,7 +50,6 @@ Lauf → Artifacts**:
 
 | Artifact | Für |
 |---|---|
-| `kinetik-pc-windows` | PC-VR unter Windows (SteamVR) |
 | `kinetik-pc-linux` | PC-VR unter Linux |
 | `kinetik-steamframe-arm64` | nativ auf der Steam Frame |
 
