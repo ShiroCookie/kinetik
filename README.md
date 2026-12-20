@@ -28,6 +28,18 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
   - Auf ARM-Hardware ist Glow abgeschaltet.
   - Im Menü und im HUD steht eine FPS-Anzeige.
 
+## Builds herunterladen
+
+Bei jedem Push auf `main` testet und exportiert GitHub Actions das Spiel
+automatisch. Die fertigen Dateien liegen unter **Actions → Builds → neuester
+Lauf → Artifacts**:
+
+| Artifact | Für |
+|---|---|
+| `kinetik-pc-windows` | PC-VR unter Windows (SteamVR) |
+| `kinetik-pc-linux` | PC-VR unter Linux |
+| `kinetik-steamframe-arm64` | nativ auf der Steam Frame |
+
 ## Starten
 
 ### Mit Headset am PC (SteamVR)

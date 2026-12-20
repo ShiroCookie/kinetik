@@ -1,0 +1,56 @@
+name: Builds
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.6"
+
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot und Exportvorlagen holen
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSfL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          curl -sSfL -o tpl.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q tpl.tpz
+          mkdir -p ~/.local/share/godot/export_templates
+          mv templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          rm -f godot.zip tpl.tpz
+
+      - name: Projekt importieren
+        run: godot --headless --import
+
+      - name: Spiellogik testen (Autopilot und Gegenprobe)
+        run: |
+          godot --headless --fixed-fps 120 --audio-driver Dummy -- --autotest | tee run.log
+          test "$(grep -c '"bumps":0.*"missed":0' run.log)" = "2"
+          godot --headless --fixed-fps 120 --audio-driver Dummy -- --autotest --idle | tee idle.log
+          test "$(grep -c '"combo":0,"dodges":0' idle.log)" = "2"
+
+      - name: Exportieren
+        run: |
+          mkdir -p build/pc build/frame build/windows
+          godot --headless --export-release "PC-VR (Linux x86_64)" build/pc/kinetik.x86_64
+          godot --headless --export-release "Steam Frame (Linux arm64)" build/frame/kinetik.arm64
+          godot --headless --export-release "PC-VR (Windows)" build/windows/kinetik.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinetik-pc-linux
+          path: build/pc/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinetik-steamframe-arm64
+          path: build/frame/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinetik-pc-windows
+          path: build/windows/
