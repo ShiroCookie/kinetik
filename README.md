@@ -12,6 +12,8 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 ![Ausweich-Modus](docs/ausweichen.png)
 ![Zielarten](docs/ziele.png)
 ![Mix-Modus](docs/mix.png)
+![Songauswahl](docs/songauswahl.png)
+![Auswertung mit Rang](docs/ergebnis.png)
 
 *Die Screenshots stammen aus dem Desktop-Modus ohne Headset.*
 
@@ -22,7 +24,9 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
   2. Blöcke mit Rhythmus, Ausweichen und Mix, die Intensität steigt erst und sinkt dann wieder
   3. Cool-down mit Streck-Zielen
   4. Zwischen den Blöcken eine kurze Verschnaufpause
-- **Freies Spiel:** Rhythmus oder Ausweichen auf einem zufälligen Track.
+- **Freies Spiel:** Song, Modus und Stufe frei wählbar, mit Hörprobe und eigenem Rekord je Kombination.
+- **Tages-Challenge:** Jeden Tag ein anderer Song mit einer Besonderheit (Haken-Tag, Beine-Tag, Blitz, Doppelschlag). Sie ist den ganzen Tag gleich, damit du deinen Bestwert schlagen kannst.
+- **Stufe passt sich an:** Triffst du im Workout fast alles, wird es alle vier Takte schwerer, sonst leichter. In den Einstellungen abschaltbar.
 - **8 selbst erzeugte Tracks** (90–140 BPM). Die Beat-Maps entstehen im Spiel, sodass jeder Track in jedem Modus und auf jeder Stufe spielbar ist.
 - **Statistik über Tage:**
   - Serie (Tage in Folge)
@@ -32,12 +36,15 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
   - Alles wird lokal gespeichert.
 - **Treffer-Bewertung** nach Hand, Richtung und Tempo (PERFEKT, GUT, OK). Dazu gibt es Haptik, Funken, Combo und Multiplikator.
 - **Ziele als Kugeln:** Eine schlichte Kugel ist ein gerader Schlag. Ist die Kugel halb hell, halb dunkel, schlägst du auf die helle Hälfte: seitlich ein Haken, unten ein Aufwärtshaken. Die helle Hälfte ist zu dir geneigt, und diese Ziele werden kurz vor dem Treffer langsamer. Kleine Kugeln zeigen den Weg der Faust, und das Ziel schwingt aus dieser Richtung ein.
+- **Musik wächst mit der Combo:** Jeder Track hat eine zweite Spur mit Melodie und Percussion, die mit dem Multiplikator lauter wird.
 - **Trefferklang passend zur Musik:** Jeder Treffer spielt einen Ton aus dem gerade laufenden Akkord.
 - **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken.
+- **Deckung:** Bei einer grünen Druckwelle beide Fäuste vors Gesicht halten.
+- **Auswertung:** Rang von S bis D, härtester Schlag in km/h und Rekorde.
 - **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
 - **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden.
 - **Beenden:** Im Menü gibt es „Spiel beenden“. Zur Sicherheit musst du zweimal schlagen.
-- **Bedienung:** Menü-Buttons werden per Schlag ausgelöst. Die Höhe lässt sich auf die Körpergröße kalibrieren.
+- **Bedienung:** Menü-Buttons werden per Schlag ausgelöst. Die Körpergröße misst das Spiel beim ersten Start eines Trainings, später über die Einstellungen.
 - **Performance:**
   - Das Spiel fordert mindestens 72 Hz an, bevorzugt 90 Hz.
   - Es nutzt den Mobile-Renderer und Foveated Rendering.
@@ -45,10 +52,10 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
   - Sinkt die Bildrate drei Sekunden lang unter das Ziel, schaltet die Arena schrittweise Dekoration ab.
   - Im Menü und im HUD steht eine FPS-Anzeige.
 
-### Wochenziel ändern
-Die Statistik liegt in `kinetik_stats.json` im Godot-Benutzerordner. Unter Linux ist das
-`~/.local/share/godot/app_userdata/Kinetik/`.
-Dort `weekly_goal_min` anpassen.
+### Wo liegen meine Daten?
+Statistik und Einstellungen liegen als `kinetik_stats.json` und `kinetik_settings.json` im
+Godot-Benutzerordner. Unter Linux ist das `~/.local/share/godot/app_userdata/Kinetik/`.
+Updates ändern daran nichts.
 
 ## Builds herunterladen
 
@@ -84,6 +91,7 @@ Spiels beschreibbar. Gesendet wird nur die Anfrage selbst, keine Spieldaten.
 | Linke / rechte Maustaste | Schlag links / rechts |
 | C | ducken |
 | A / D | nach links / rechts lehnen |
+| Leertaste | Deckung |
 | Esc oder P | Pause |
 
 ### Steam Frame nativ
@@ -95,7 +103,9 @@ getestet ist, bitte Erfahrungen als Issue melden.
 
 ```
 scenes/main.tscn        Einstiegsszene (alles Weitere wird im Code gebaut)
-scripts/main.gd         VR-Setup, Menü, Auswertung, Desktop-Steuerung
+scripts/main.gd         VR-Setup, Ablauf der Trainings, Desktop-Steuerung, Updates
+scripts/menus.gd        Alle Menüseiten: Hauptmenü, freies Spiel, Einstellungen, Pause, Auswertung
+scripts/settings.gd     Einstellungen und Lautstärke
 scripts/arena.gd        Himmel, Berge, Bahn, Spektrum-Balken, Farbwelten
 scripts/hud.gd          Anzeigetafeln links und rechts der Bahn
 scripts/game.gd         Ein laufender Block: Spawning, Treffer, Ausweichen, HUD
@@ -103,6 +113,7 @@ scripts/map_gen.gd      Erzeugt Beat-Maps je Modus und Intensität
 scripts/stats_store.gd  Statistik: Sitzungen, Serie, Wochenziel, 7-Tage-Verlauf
 scripts/target.gd       Schlagkugel (helle Hälfte = Schlagrichtung)
 scripts/obstacle.gd     Balken, schräge Barrieren und Wände
+scripts/guard.gd        Druckwelle zum Blocken
 scripts/hand.gd         Handschuh mit Geschwindigkeit und Haptik
 scripts/punch_button.gd Menü-Button zum Draufschlagen
 shaders/                Kugeln, Barrieren und Bodenraster
@@ -139,9 +150,7 @@ außer Draufschlagen auch Zeigen + Abzug.
 
 ## Ideen für später
 
-- Weitere Modi: Schild/Blocken, Klettern, Balance
-- Schwierigkeitsstufen im Menü und adaptive Geschwindigkeit
-- Wochenziel im Spiel einstellbar
+- Weitere Modi: Klettern, Balance
 - Pulsgurt per Bluetooth
 
 ## Lizenz

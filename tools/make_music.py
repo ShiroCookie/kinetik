@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Generates the game's music tracks and their beat maps.
+"""Generates the game's music tracks and sound effects.
 
-Every note is placed by this script, so the beat map knows exactly when
-each kick and snare happens. Output: music/<name>.wav + music/<name>.json
-and a few short sound effects in sfx/.
+Every track consists of two files that play in sync: the song itself and a
+"_boost" layer (melody, extra percussion) that the game fades in with the
+combo. Output: music/*.ogg, music/tracks.json and the sound effects in sfx/.
 Run from the project root:  python3 tools/make_music.py
 """
 import json
+import multiprocessing
 import os
 
 import numpy as np
@@ -19,121 +20,311 @@ def note_freq(midi):
     return 440.0 * 2 ** ((midi - 69) / 12)
 
 
-def env_exp(n, rate):
-    t = np.arange(n) / SR
-    return np.exp(-t * rate)
+def times(length):
+    return np.arange(int(length * SR)) / SR
 
 
-def kick(length=0.35):
-    n = int(length * SR)
-    t = np.arange(n) / SR
-    freq = 48 + 110 * np.exp(-t * 32)
-    phase = 2 * np.pi * np.cumsum(freq) / SR
-    return np.sin(phase) * np.exp(-t * 7) * 0.95
+# ---------- sounds ----------------------------------------------------------
+
+_cache = {}
 
 
-def snare(rng, length=0.25):
-    n = int(length * SR)
-    t = np.arange(n) / SR
-    noise = rng.uniform(-1, 1, n)
+def cached(fn):
+    """Notes repeat a lot, so every sound is computed only once."""
+    def wrapper(*args):
+        key = (fn.__name__,) + args
+        if key not in _cache:
+            _cache[key] = fn(*args)
+        return _cache[key]
+    return wrapper
+
+
+@cached
+def kick():
+    t = times(0.36)
+    phase = 2 * np.pi * np.cumsum(47 + 130 * np.exp(-t * 34)) / SR
+    click = np.exp(-t * 400) * 0.3
+    return np.tanh(np.sin(phase) * np.exp(-t * 7.5) * 1.5) * 0.85 + click
+
+
+@cached
+def snare(seed):
+    rng = np.random.default_rng(seed)
+    t = times(0.26)
+    noise = rng.uniform(-1, 1, len(t))
     noise = np.diff(noise, prepend=0) * 0.6 + noise * 0.4
-    tone = np.sin(2 * np.pi * 185 * t)
-    return noise * np.exp(-t * 16) * 0.45 + tone * np.exp(-t * 28) * 0.35
+    return noise * np.exp(-t * 17) * 0.42 + np.sin(2 * np.pi * 190 * t) * np.exp(-t * 28) * 0.35
 
 
-def hat(rng, length=0.06, open_=False):
-    if open_:
-        length = 0.22
-    n = int(length * SR)
-    noise = rng.uniform(-1, 1, n)
-    noise = np.diff(noise, prepend=0)
-    return noise * env_exp(n, 18 if open_ else 70) * 0.16
+@cached
+def clap(seed):
+    rng = np.random.default_rng(seed)
+    t = times(0.22)
+    noise = np.diff(rng.uniform(-1, 1, len(t)), prepend=0)
+    env = sum(np.exp(-np.maximum(t - d, 0) * 90) * (t >= d) for d in (0, 0.011, 0.022)) * 0.4
+    return noise * (env + np.exp(-t * 20) * 0.5) * 0.35
 
 
-def tone(freq, length, harmonics, decay, attack=0.004):
-    n = int(length * SR)
-    t = np.arange(n) / SR
-    out = np.zeros(n)
-    for k, amp in harmonics:
-        out += amp * np.sin(2 * np.pi * freq * k * t)
-    env = np.exp(-t * decay)
-    a = max(1, int(attack * SR))
-    env[:a] *= np.linspace(0, 1, a)
-    return out * env
+@cached
+def hat(seed, open_):
+    rng = np.random.default_rng(seed)
+    t = times(0.22 if open_ else 0.06)
+    noise = np.diff(np.diff(rng.uniform(-1, 1, len(t)), prepend=0), prepend=0)
+    return noise * np.exp(-t * (16 if open_ else 75)) * 0.09
 
 
-def bass_note(midi, length):
-    return tone(note_freq(midi), length, [(1, 1.0), (2, 0.45), (3, 0.2)], 5.0) * 0.38
+@cached
+def crash():
+    rng = np.random.default_rng(99)
+    t = times(2.2)
+    noise = np.diff(rng.uniform(-1, 1, len(t)), prepend=0)
+    return noise * np.exp(-t * 2.2) * 0.16
 
 
-def arp_note(midi, length):
-    return tone(note_freq(midi), length, [(1, 1.0), (3, 0.33), (5, 0.2), (7, 0.1)], 9.0) * 0.11
+@cached
+def riser(length):
+    """Noise and a tone that rise into the next section."""
+    rng = np.random.default_rng(98)
+    t = times(length)
+    x = t / length
+    noise = rng.uniform(-1, 1, len(t))
+    noise = np.diff(noise, prepend=0) * x + noise * (1 - x) * 0.15
+    sweep = np.sin(2 * np.pi * np.cumsum(180 * 2 ** (x * 3)) / SR)
+    return (noise * 0.16 + sweep * 0.05) * x ** 2
 
 
-def pad_chord(midis, length):
-    n = int(length * SR)
-    t = np.arange(n) / SR
-    out = np.zeros(n)
-    for m in midis:
-        f = note_freq(m)
-        out += np.sin(2 * np.pi * f * t) + 0.3 * np.sin(2 * np.pi * f * 2.003 * t)
-    env = np.minimum(1, t / 0.4) * np.minimum(1, (length - t) / 0.4)
-    return out * env * 0.035
+def saw(freq, t, bright, detune=0.0, phase=0.0):
+    """Band-limited saw. bright: how slowly the overtones fall off (0..1)."""
+    out = np.zeros(len(t))
+    for k in range(1, 24):
+        f = freq * (1 + detune) * k
+        if f > 13000:
+            break
+        out += np.sin(2 * np.pi * f * t + phase * k) / k ** (2.4 - 1.4 * bright)
+    return out
 
 
-def add(buf, sig, start):
+def shape(t, length, attack, release):
+    return np.minimum(1, t / attack) * np.clip((length - t) / release, 0, 1)
+
+
+@cached
+def bass_note(midi, length, sound):
+    t = times(length)
+    f = note_freq(midi)
+    sub = np.sin(2 * np.pi * f * t)
+    if sound == "round":
+        body = sub + 0.4 * np.sin(4 * np.pi * f * t) * np.exp(-t * 8)
+    elif sound == "saw":
+        # The filter closes during the note: bright start, dark end.
+        close = np.exp(-t * 11)
+        body = sub * 0.8 + saw(f, t, 0.75) * 0.42 * close + saw(f, t, 0.2) * 0.3
+    else:  # "fm": metallic growl
+        body = sub * 0.6 + np.sin(2 * np.pi * f * t + 2.6 * np.exp(-t * 7) * np.sin(4 * np.pi * f * t)) * 0.7
+    return np.tanh(body * np.exp(-t * 2.5)) * shape(t, length, 0.004, 0.02) * 0.36
+
+
+@cached
+def arp_note(midi, length, sound):
+    t = times(length)
+    f = note_freq(midi)
+    if sound == "glass":
+        out = np.sin(2 * np.pi * f * t + 1.6 * np.exp(-t * 14) * np.sin(2 * np.pi * f * 3.5 * t)) * np.exp(-t * 8)
+    elif sound == "square":
+        out = sum(np.sin(2 * np.pi * f * k * t) / k for k in (1, 3, 5, 7)) * np.exp(-t * 11) * 0.9
+    else:  # "pluck"
+        out = saw(f, t, 0.8) * np.exp(-t * 22) * 0.7 + saw(f, t, 0.1) * np.exp(-t * 7) * 0.5
+    return out * shape(t, length, 0.003, 0.02) * 0.105
+
+
+@cached
+def lead_note(midi, length, sound):
+    t = times(length)
+    f = note_freq(midi)
+    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(1, t / 0.3)
+    ph = 2 * np.pi * np.cumsum(f * vib) / SR
+    if sound == "bell":
+        out = (np.sin(ph) + 0.5 * np.sin(2.76 * ph) * np.exp(-t * 9) + 0.3 * np.sin(5.4 * ph) * np.exp(-t * 16)) * np.exp(-t * 3.2)
+    elif sound == "chip":
+        out = np.tanh(np.sin(ph) * 5) * 0.55 * np.exp(-t * 1.5)
+    else:  # "saw": three detuned voices
+        out = sum(saw(f, t, 0.62, d, p) for d, p in ((-0.005, 0.3), (0, 1.1), (0.006, 2.2))) * 0.3 * np.exp(-t * 1.0)
+    return out * shape(t, length, 0.008, 0.06) * 0.15
+
+
+@cached
+def pad_chord(midis, length, side):
+    """Wide pad: left and right use different detuning and phases."""
+    t = times(length)
+    out = np.zeros(len(t))
+    for i, m in enumerate(midis):
+        for d in (-0.004, 0.003):
+            out += saw(note_freq(m), t, 0.28, d * (1 if side else -1.3), i * 1.7 + side * 0.9 + d * 200)
+    return out * shape(t, length, 0.25, 0.25) * 0.032
+
+
+# ---------- mixing ----------------------------------------------------------
+
+def add(buf, sig, start, gain=1.0, pan=0.0):
+    """pan: -1 left .. 1 right."""
     i = int(start * SR)
-    if i >= len(buf):
+    if i >= len(buf) or i < 0:
         return
     j = min(len(buf), i + len(sig))
-    buf[i:j] += sig[: j - i]
+    buf[i:j, 0] += sig[: j - i] * gain * min(1.0, 1.0 - pan)
+    buf[i:j, 1] += sig[: j - i] * gain * min(1.0, 1.0 + pan)
 
 
-def render(sections, bpm, seed, progression):
+def reverb(buf, seconds, seed=5):
+    """Convolution with decaying stereo noise."""
     rng = np.random.default_rng(seed)
-    beat = 60.0 / bpm
+    t = times(seconds)
+    size = 1 << int(np.ceil(np.log2(len(buf) + len(t))))
+    out = np.zeros_like(buf)
+    for ch in range(2):
+        ir = rng.normal(0, 1, len(t)) * np.exp(-t * 5.5 / seconds)
+        ir = np.convolve(ir, np.ones(6) / 6, "same")  # darker tail
+        ir /= np.sqrt(np.sum(ir ** 2))
+        out[:, ch] = np.fft.irfft(np.fft.rfft(buf[:, ch], size) * np.fft.rfft(ir, size), size)[: len(buf)]
+    return out
+
+
+def echo(buf, delay, feedback=0.42, taps=4):
+    """Ping-pong echo."""
+    out = np.zeros_like(buf)
+    d = int(delay * SR)
+    src = buf
+    for k in range(1, taps + 1):
+        src = src[:, ::-1] * feedback
+        out[d * k:] += src[: len(buf) - d * k]
+    return out
+
+
+def melody(rng, progression):
+    """A 4-bar tune from chord tones and steps between them; phrase A A' twice."""
+    rhythm = [[(0, 3), (3, 3), (6, 2), (8, 4), (12, 4)], [(0, 2), (2, 2), (4, 4), (8, 6), (14, 2)],
+              [(0, 4), (4, 2), (6, 6), (12, 4)], [(0, 3), (3, 3), (6, 4), (10, 2), (12, 4)]]
+    motif = rhythm[rng.integers(len(rhythm))]
+    contour = [int(x) for x in rng.integers(0, 3, len(motif))]
+    out = []
+    for b in range(4):
+        chord = progression[b][1]
+        for k, (start, dur) in enumerate(motif):
+            m = chord[(contour[k] + (b == 3 and k > 2)) % 3] + 24
+            while m > 84:
+                m -= 12
+            out.append((b * 16 + start, dur, m))
+    return out
+
+
+def render(track):
+    """Returns (base, boost, length). boost is the layer the game fades in with
+    the combo: lead melody, octave arpeggio and extra percussion."""
+    st = track["style"]
+    progression = PROGRESSIONS[track["key"]]
+    rng = np.random.default_rng(track["seed"])
+    beat = 60.0 / track["bpm"]
+    s16 = beat / 4
     bar = beat * 4
-    bars = [s for sc in sections for s in [sc] * sc["bars"]]
-    total = len(bars) * bar + 2.0
-    buf = np.zeros(int(total * SR))
-    for b, sec in enumerate(bars):
+    bars = [s["energy"] for s in track["sections"] for _ in range(s["bars"])]
+    starts = np.cumsum([0] + [s["bars"] for s in track["sections"]])[:-1]
+    n = int((len(bars) * bar + 2.5) * SR)
+    drums, low, mid, pads, wet = (np.zeros((n, 2)) for _ in range(5))
+    lead, perc = np.zeros((n, 2)), np.zeros((n, 2))
+    duck = np.ones(n)
+    tune = melody(rng, progression)
+
+    def do_kick(t, gain=1.0):
+        add(drums, kick(), t, gain)
+        i = int(t * SR)
+        d = 1 - 0.62 * gain * np.exp(-times(0.4) * 11)
+        j = min(n, i + len(d))
+        duck[i:j] = np.minimum(duck[i:j], d[: j - i])
+
+    for b, energy in enumerate(bars):
         t0 = b * bar
         root, chord = progression[b % 4]
-        on = ENERGY_PARTS[sec["energy"]]
-        for q in range(4):
-            tq = t0 + q * beat
-            if "kick" in on:
-                add(buf, kick(), tq)
-            if "snare" in on and q in (1, 3):
-                add(buf, snare(rng), tq)
-            if "hats" in on:
-                add(buf, hat(rng), tq + beat / 2)
-                add(buf, hat(rng) * 0.5, tq)
-            if "hats16" in on:
-                add(buf, hat(rng) * 0.35, tq + beat / 4)
-                add(buf, hat(rng) * 0.35, tq + 3 * beat / 4)
+        chord = tuple(chord)
+        on = ENERGY_PARTS[energy]
+        following = bars[b + 1] if b + 1 < len(bars) else energy
+        lift = following >= energy + 2  # a drop comes next
+        if b in starts and energy >= 2:
+            add(drums, crash(), t0)
+        if lift:
+            add(pads, riser(round(bar, 4)), t0)
+        if "kick" in on:
+            for s in st["kick"]:
+                if not (lift and s >= 8):
+                    do_kick(t0 + s * s16)
+        if "snare" in on:
+            for q in (1, 3):
+                add(drums, snare(int(rng.integers(4))), t0 + q * beat)
+                add(wet, snare(1), t0 + q * beat, 0.25)
+        if lift or (energy >= 2 and b % 8 == 7):
+            # Roll into the next section.
+            steps = range(8, 16) if lift else (13, 14, 15)
+            for s in steps:
+                add(drums, snare(int(rng.integers(4))), t0 + s * s16, 0.25 + 0.06 * (s - 8))
+        if "hats" in on:
+            for q in range(4):
+                add(drums, hat(int(rng.integers(6)), energy >= 2), t0 + q * beat + beat / 2, 1.0, 0.15)
+                add(drums, hat(int(rng.integers(6)), False), t0 + q * beat, 0.5, -0.15)
+        if "hats16" in on:
+            for s in range(1, 16, 2):
+                add(drums, hat(int(rng.integers(6)), False), t0 + s * s16, 0.45, 0.35 if s % 4 == 1 else -0.35)
         if "bass" in on:
-            for e in range(8):
-                m = root if e % 2 == 0 else root + 12
-                add(buf, bass_note(m, beat / 2), t0 + e * beat / 2)
+            for start, dur, octave in st["bass"]:
+                add(low, bass_note(root + 12 * octave, round(dur * s16 * 0.95, 4), st["bass_sound"]), t0 + start * s16)
         if "arp" in on:
-            pattern = [0, 1, 2, 1, 0, 2, 1, 2]
             for s in range(16):
-                m = chord[pattern[s % 8]] + 12
-                add(buf, arp_note(m, beat / 4 * 1.6), t0 + s * beat / 4)
+                k = st["arp"][s % len(st["arp"])]
+                if k is None:
+                    continue
+                m = chord[k % 3] + 12 + 12 * (k // 3)
+                add(mid, arp_note(m, round(s16 * 1.8, 4), st["arp_sound"]), t0 + s * s16, 1.0, 0.45 if s % 2 else -0.45)
         if "pad" in on:
-            add(buf, pad_chord(chord, bar), t0)
-    peak = np.max(np.abs(buf)) or 1.0
-    buf = np.tanh(buf / peak * 1.3) * 0.85
-    return buf, len(bars) * bar
+            for side in (0, 1):
+                sig = pad_chord(chord, round(bar + 0.2, 4), side)
+                add(pads, sig, t0, 1.0, 1.0 if side else -1.0)
+
+        # Boost layer. Calm sections get only soft, long notes.
+        for start, dur, m in tune:
+            if start // 16 != b % 4:
+                continue
+            calm = energy == 0
+            if calm and start % 8:
+                continue
+            length = round(dur * s16 * (1.8 if calm else 0.95), 4)
+            add(lead, lead_note(m, length, st["lead"]), t0 + (start % 16) * s16, 0.5 if calm else 1.0, 0.1)
+        if energy >= 1:
+            for s in range(16):
+                accent = 0.8 if s % 4 == 2 else 0.35
+                add(perc, hat(6 + s % 4, False), t0 + s * s16, accent, 0.6 if s % 2 else -0.6)
+            for q in (1, 3):
+                add(perc, clap(int(rng.integers(3))), t0 + q * beat, 0.7)
+        if energy >= 2:
+            for s in range(0, 16, 2):
+                add(lead, arp_note(chord[(s // 2) % 3] + 24, round(s16 * 2.5, 4), "glass"), t0 + s * s16, 0.55, -0.7 if s % 4 else 0.7)
+
+    d = duck[:, None]
+    wet += mid * 0.35 + pads * 0.3
+    base = drums + low * (0.35 + 0.65 * d) + (mid + echo(mid, beat * 0.75) * 0.5) * d + pads * d + reverb(wet, 1.6) * 0.5 * d
+    lead_wet = lead + echo(lead, beat * 0.75) * 0.6
+    boost = (lead_wet + reverb(lead_wet, 2.0) * 0.45) * (0.3 + 0.7 * d) + perc
+    level = np.max(np.abs(base)) or 1.0
+    # Same gain for both, so the layer keeps its place in the mix.
+    base = np.tanh(base / level * 1.7) * 0.72
+    boost = np.tanh(boost / level * 3.0) * 0.72
+    return base, boost, len(bars) * bar
 
 
 def write_wav(path, data):
     import wave
 
+    data = np.atleast_2d(data.T).T
     pcm = (np.clip(data, -1, 1) * 32767).astype("<i2")
     with wave.open(path, "wb") as w:
-        w.setnchannels(1)
+        w.setnchannels(data.shape[1])
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(pcm.tobytes())
@@ -146,7 +337,7 @@ def write_wav(path, data):
 
 ENERGY_PARTS = {
     0: {"pad", "hats"},
-    1: {"kick", "hats", "bass"},
+    1: {"kick", "hats", "bass", "pad"},
     2: {"kick", "snare", "hats", "bass", "arp"},
     3: {"kick", "snare", "hats", "hats16", "bass", "arp", "pad"},
 }
@@ -160,32 +351,53 @@ PROGRESSIONS = {
 }
 
 
+# Drum, bass and arpeggio steps are sixteenths. bass: (start, length, octave).
+# arp: chord tone index, 3..5 = one octave higher, None = rest.
+FOUR = [0, 4, 8, 12]
+STYLES = {
+    "soft": {"kick": FOUR, "bass": [(0, 6, 0), (8, 4, 0), (12, 4, 1)], "bass_sound": "round",
+             "arp": [0, None, 1, None, 2, None, 1, None], "arp_sound": "glass", "lead": "bell"},
+    "synthwave": {"kick": FOUR, "bass": [(s, 2, s % 4 // 2) for s in range(0, 16, 2)], "bass_sound": "saw",
+                  "arp": [0, 1, 2, 3, 2, 1, 2, 1], "arp_sound": "square", "lead": "saw"},
+    "deep": {"kick": FOUR, "bass": [(2, 2, 0), (6, 2, 0), (10, 2, 0), (13, 1, 1), (14, 2, 0)], "bass_sound": "round",
+             "arp": [0, None, None, 2, None, None, 1, None], "arp_sound": "pluck", "lead": "bell"},
+    "peak": {"kick": FOUR, "bass": [(s, 1, 0) for s in range(16) if s % 4], "bass_sound": "saw",
+             "arp": [0, 2, 1, 3, 0, 2, 4, 3], "arp_sound": "pluck", "lead": "saw"},
+    "glass": {"kick": FOUR, "bass": [(0, 3, 0), (3, 3, 0), (6, 2, 1), (8, 3, 0), (11, 3, 0), (14, 2, 1)], "bass_sound": "round",
+              "arp": [0, 1, 2, 3, 4, 5, 4, 3], "arp_sound": "glass", "lead": "chip"},
+    "night": {"kick": [0, 4, 7, 8, 12], "bass": [(0, 4, 0), (4, 2, 0), (7, 1, 1), (8, 4, 0), (12, 2, 1), (14, 2, 0)],
+              "bass_sound": "fm", "arp": [2, None, 1, 0, None, 1, 2, None], "arp_sound": "square", "lead": "saw"},
+    "storm": {"kick": [0, 4, 8, 12, 14], "bass": [(0, 2, 0), (2, 1, 0), (3, 1, 1), (4, 2, 0), (6, 2, 0), (8, 2, 0), (10, 1, 0), (11, 1, 1), (12, 2, 0), (14, 2, 1)],
+              "bass_sound": "fm", "arp": [3, 2, 1, 0, 3, 2, 1, 4], "arp_sound": "pluck", "lead": "chip"},
+}
+
+
 def sec(name, bars, energy):
     return {"name": name, "bars": bars, "energy": energy}
 
 
 TRACKS = [
-    {"id": "morgenlicht", "title": "Morgenlicht", "role": "warmup", "bpm": 100, "seed": 11, "key": "c",
+    {"id": "morgenlicht", "title": "Morgenlicht", "role": "warmup", "bpm": 100, "seed": 11, "key": "c", "style": STYLES["soft"],
      "sections": [sec("intro", 4, 0), sec("a", 12, 1), sec("b", 12, 1), sec("c", 8, 2), sec("outro", 4, 0)]},
-    {"id": "neon_puls", "title": "Neon-Puls", "role": "main", "bpm": 128, "seed": 1, "key": "am",
+    {"id": "neon_puls", "title": "Neon-Puls", "role": "main", "bpm": 128, "seed": 1, "key": "am", "style": STYLES["synthwave"],
      "sections": [sec("intro", 4, 0), sec("build", 8, 1), sec("drop", 16, 3), sec("break", 4, 0),
                   sec("drop2", 12, 3), sec("outro", 4, 1)]},
-    {"id": "tiefgang", "title": "Tiefgang", "role": "main", "bpm": 116, "seed": 2, "key": "em",
+    {"id": "tiefgang", "title": "Tiefgang", "role": "main", "bpm": 116, "seed": 2, "key": "em", "style": STYLES["deep"],
      "sections": [sec("intro", 4, 0), sec("main", 12, 2), sec("break", 4, 0), sec("main2", 16, 3),
                   sec("outro", 4, 1)]},
-    {"id": "hochspannung", "title": "Hochspannung", "role": "main", "bpm": 136, "seed": 3, "key": "dm",
+    {"id": "hochspannung", "title": "Hochspannung", "role": "main", "bpm": 136, "seed": 3, "key": "dm", "style": STYLES["peak"],
      "sections": [sec("intro", 4, 0), sec("build", 8, 2), sec("drop", 16, 3), sec("break", 4, 1),
                   sec("drop2", 16, 3), sec("outro", 4, 1)]},
-    {"id": "glasfaser", "title": "Glasfaser", "role": "main", "bpm": 122, "seed": 4, "key": "c",
+    {"id": "glasfaser", "title": "Glasfaser", "role": "main", "bpm": 122, "seed": 4, "key": "c", "style": STYLES["glass"],
      "sections": [sec("intro", 4, 0), sec("a", 8, 1), sec("b", 16, 2), sec("break", 4, 0),
                   sec("c", 16, 3), sec("outro", 4, 1)]},
-    {"id": "nachtfahrt", "title": "Nachtfahrt", "role": "main", "bpm": 110, "seed": 5, "key": "fm",
+    {"id": "nachtfahrt", "title": "Nachtfahrt", "role": "main", "bpm": 110, "seed": 5, "key": "fm", "style": STYLES["night"],
      "sections": [sec("intro", 4, 0), sec("a", 12, 2), sec("break", 4, 1), sec("b", 16, 3),
                   sec("outro", 4, 1)]},
-    {"id": "sturmfront", "title": "Sturmfront", "role": "main", "bpm": 140, "seed": 6, "key": "em",
+    {"id": "sturmfront", "title": "Sturmfront", "role": "main", "bpm": 140, "seed": 6, "key": "em", "style": STYLES["storm"],
      "sections": [sec("intro", 4, 1), sec("drop", 16, 3), sec("break", 4, 0), sec("drop2", 20, 3),
                   sec("outro", 4, 1)]},
-    {"id": "ausklang", "title": "Ausklang", "role": "cooldown", "bpm": 90, "seed": 7, "key": "am",
+    {"id": "ausklang", "title": "Ausklang", "role": "cooldown", "bpm": 90, "seed": 7, "key": "am", "style": STYLES["soft"],
      "sections": [sec("intro", 4, 0), sec("a", 16, 1), sec("b", 8, 0), sec("outro", 4, 0)]},
 ]
 
@@ -212,13 +424,50 @@ def make_sfx():
     t = np.arange(n) / SR
     bump = np.sin(2 * np.pi * (120 - 150 * t) * t) * np.exp(-t * 10) + rng.uniform(-1, 1, n) * np.exp(-t * 25) * 0.3
     write_wav(os.path.join(ROOT, "sfx", "bump.wav"), bump * 0.7)
-    n = int(0.18 * SR)
-    t = np.arange(n) / SR
-    select = np.sin(2 * np.pi * 660 * t) * np.exp(-t * 20) + np.sin(2 * np.pi * 990 * t) * np.exp(-t * 25) * 0.5
-    write_wav(os.path.join(ROOT, "sfx", "select.wav"), select * 0.5)
 
 
-def encode(wav_path):
+def make_sfx_jingles():
+    """Synth sounds for the menu, the countdown and the end of a session."""
+    def play(notes, length, sound="bell", gain=2.2):
+        buf = np.zeros((int(length * SR), 2))
+        for start, m, dur in notes:
+            add(buf, lead_note(m, dur, sound), start, gain)
+        return np.tanh(buf + reverb(buf, 1.2) * 0.35) * 0.8
+
+    out = lambda name, data: write_wav(os.path.join(ROOT, "sfx", name + ".wav"), data)
+    out("tick", play([(0, 76, 0.12)], 0.35, "chip", 1.2))
+    out("go", play([(0, 88, 0.3), (0, 81, 0.3)], 0.8, "chip", 1.0))
+    out("select", play([(0, 76, 0.2), (0.06, 83, 0.3)], 0.7))
+    out("back", play([(0, 79, 0.2), (0.06, 72, 0.3)], 0.7))
+    out("guard", play([(0, 57, 0.5), (0, 64, 0.5), (0.0, 69, 0.5)], 0.9, "bell", 1.8))
+    out("level_up", play([(0, 72, 0.2), (0.07, 76, 0.2), (0.14, 79, 0.2), (0.21, 84, 0.5)], 1.1, "saw", 1.4))
+    out("finish", play([(0, 60, 0.3), (0.15, 64, 0.3), (0.3, 67, 0.3), (0.45, 72, 1.6), (0.45, 67, 1.6), (0.45, 64, 1.6),
+                        (0.75, 79, 1.2), (0.9, 84, 1.4)], 3.0, "saw", 0.9))
+
+
+def make_menu_music():
+    """A calm loop for the menu. The tail wraps around, so the loop is seamless."""
+    beat = 60.0 / 84
+    bar = beat * 4
+    prog = PROGRESSIONS["am"]
+    n = int(8 * bar * SR)
+    buf = np.zeros((n + SR * 6, 2))
+    for b in range(8):
+        root, chord = prog[b % 4]
+        for side in (0, 1):
+            add(buf, pad_chord(tuple(chord), round(bar + 0.5, 4), side), b * bar, 1.5, 1.0 if side else -1.0)
+        add(buf, bass_note(root, round(bar * 0.9, 4), "round"), b * bar, 0.5)
+        for s, k in enumerate([0, 1, 2, 3, 2, 1, 4, 2]):
+            m = chord[k % 3] + 12 + 12 * (k // 3)
+            add(buf, arp_note(m, 0.7, "glass"), b * bar + s * beat / 2, 0.9, 0.5 if s % 2 else -0.5)
+    buf += echo(buf, beat * 0.75) * 0.4
+    buf += reverb(buf, 2.5) * 0.5
+    loop = buf[:n]
+    loop[: len(buf) - n] += buf[n:]
+    return np.tanh(loop / np.max(np.abs(loop)) * 1.1) * 0.5
+
+
+def encode(wav_path, quality):
     """Compress to Ogg Vorbis with ffmpeg if available, else keep the WAV."""
     import shutil
     import subprocess
@@ -226,10 +475,21 @@ def encode(wav_path):
     if not shutil.which("ffmpeg"):
         return wav_path
     ogg = wav_path[:-4] + ".ogg"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav_path, "-c:a", "libvorbis", "-q:a", "4", ogg],
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav_path, "-c:a", "libvorbis", "-q:a", str(quality), ogg],
                    check=True)
     os.remove(wav_path)
     return ogg
+
+
+def save(name, data, quality):
+    wav = os.path.join(ROOT, "music", name + ".wav")
+    write_wav(wav, data)
+    return "res://music/" + os.path.basename(encode(wav, quality))
+
+
+def make_track(track):
+    base, boost, length = render(track)
+    return save(track["id"], base, 3), save(track["id"] + "_boost", boost, 2), length
 
 
 def main():
@@ -239,18 +499,18 @@ def main():
         if old.endswith((".wav", ".ogg", ".json", ".import")):
             os.remove(os.path.join(out, old))
     index = []
-    for tr in TRACKS:
-        audio, length = render(tr["sections"], tr["bpm"], tr["seed"], PROGRESSIONS[tr["key"]])
-        wav = os.path.join(out, tr["id"] + ".wav")
-        write_wav(wav, audio)
-        path = encode(wav)
+    save("menu", make_menu_music(), 3)
+    with multiprocessing.Pool() as pool:
+        results = pool.map(make_track, TRACKS)
+    for tr, (audio, boost, length) in zip(TRACKS, results):
         index.append({
             "id": tr["id"],
             "title": tr["title"],
             "role": tr["role"],
             "bpm": tr["bpm"],
             "length": round(length, 3),
-            "audio": "res://music/" + os.path.basename(path),
+            "audio": audio,
+            "boost": boost,
             "sections": [{"bars": s["bars"], "energy": s["energy"]} for s in tr["sections"]],
             "chords": PROGRESSIONS[tr["key"]],
         })
@@ -258,6 +518,7 @@ def main():
     with open(os.path.join(out, "tracks.json"), "w") as f:
         json.dump(index, f, indent=1)
     make_sfx()
+    make_sfx_jingles()
 
 
 if __name__ == "__main__":

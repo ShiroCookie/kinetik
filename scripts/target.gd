@@ -109,6 +109,15 @@ func reach() -> float:
 	return 0.27 if is_directional() else 0.22
 
 
+## A thin beam to the partner target: hit both at the same time.
+func link_to(offset: Vector3) -> void:
+	var beam := BoxMesh.new()
+	beam.size = Vector3(offset.length() - RADIUS * 2.7, 0.012, 0.012)
+	var mi := Fx.mesh(beam, Fx.glow_mat(Color.WHITE, 1.2), offset / 2.0)
+	mi.rotation.z = atan2(offset.y, offset.x)
+	add_child(mi)
+
+
 ## Side of the orb (seen from the player) the punch should come from.
 func strike_side() -> Vector3:
 	match kind:

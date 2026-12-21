@@ -13,5 +13,5 @@ void fragment() {
 	float inside = 1.0 - smoothstep(-aa, 0.0, d);
 	float border = inside * smoothstep(-0.012 - aa, -0.012, d);
 	ALBEDO = mix(vec3(0.012, 0.012, 0.035) + color.rgb * 0.05 * (1.0 - UV.y), color.rgb, border);
-	ALPHA = inside * mix(0.78, 0.95, border);
+	ALPHA = inside * mix(0.93, 0.98, border);
 }

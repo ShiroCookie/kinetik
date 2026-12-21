@@ -9,6 +9,7 @@ var color := Fx.LEFT
 var _cooldown := 0.0
 var _ring: MeshInstance3D
 var _label: Label3D
+var _symbol_label: Label3D
 ## Short text shown inside the orb, e.g. the minutes.
 var symbol := ""
 
@@ -35,13 +36,22 @@ func _ready() -> void:
 	orb.rings = 14
 	add_child(Fx.mesh(orb, Fx.orb_mat(color, 0.22, 1.6)))
 	add_child(Fx.halo(color, 0.5, 0.35))
-	if symbol != "":
-		var s := Fx.label(symbol, 72, Color.WHITE, 0.0013)
-		s.position = Vector3(0, 0, 0.1)
-		add_child(s)
+	_symbol_label = Fx.label(symbol, 72, Color.WHITE, 0.0013)
+	_symbol_label.position = Vector3(0, 0, 0.1)
+	add_child(_symbol_label)
 	_label = Fx.label(text, 44, Fx.TEXT, 0.0016)
 	_label.position = Vector3(0, -0.26, 0)
 	add_child(_label)
+
+
+## Grows into view and ignores hands for a moment, so the punch that opened
+## this page does not press the next button as well.
+func appear(delay: float) -> void:
+	_cooldown = 0.7
+	scale = Vector3.ONE * 0.01
+	var tw := create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(self, "scale", Vector3.ONE, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func set_text(t: String) -> void:

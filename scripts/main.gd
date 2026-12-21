@@ -1,12 +1,13 @@
 extends Node3D
-## Entry point: sets up VR (or a desktop fallback), the arena, the menu and
-## the results screen. Everything is built from code so the scene file stays tiny.
+## Entry point: sets up VR (or a desktop fallback), the arena, the menus
+## (menus.gd) and runs sessions. Everything is built from code so the scene file
+## stays tiny.
 ##
 ## Desktop controls (no headset): mouse = aim, left/right click = punch with
-## left/right hand, C = squat, A / D = lean left / right, Esc = menu.
+## left/right hand, C = squat, A / D = lean left / right, Space = guard,
+## Esc = pause.
 
-const WORKOUT_MINUTES := [10, 20, 30]
-const WEEKDAYS := ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
+const CHALLENGE := "Tages-Challenge"
 
 ## Pose actions to try, in order, if a controller delivers no tracking data.
 const POSES := ["grip", "aim", "default"]
@@ -25,30 +26,23 @@ var origin: XROrigin3D
 var head: Node3D
 var hands := {}
 var controllers := {}
-var pause_menu: Node3D
-var update_button: PunchButton
-var quit_button: PunchButton
-var _quit_until := 0
-var update_label: Label3D
+var menus: Menus
+var settings := Settings.new()
 var version := {"build": 0, "commit": "dev"}
 var _update_url := ""
 var _update_http: HTTPRequest
 var arena: Arena
-var diag_label: Label3D
 var _diag_text := ""
 var _pose_timer := 0.0
 var _gaze_button: PunchButton
 var _gaze_time := 0.0
-var menu: Node3D
-var results: Node3D
 var game: Game
-var buttons: Array[PunchButton] = []
-var select_sfx: AudioStreamPlayer
-var height_label: Label3D
-var fps_label: Label3D
+var _ui_sfx := {}
+## Menu music and song previews.
+var menu_music: AudioStreamPlayer
+var _preview := {}
 var tracks: Array = []
 var store := StatsStore.new()
-var stats_panel: Node3D
 ## The running session: one or more blocks (track + mode + intensity).
 var session := {}
 var _autotest_queue: Array = []
@@ -73,22 +67,35 @@ func _ready() -> void:
 	if autotest:
 		# Tests never touch the player's real statistics.
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://kinetik_stats_test.json"))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://kinetik_settings_test.json"))
 		store.load_file("user://kinetik_stats_test.json")
+		settings.load_file("user://kinetik_settings_test.json")
 		if shot_dir != "":
 			_seed_demo_stats()
 	else:
 		store.load_file()
+		settings.load_file()
+	if settings.height > 0.0:
+		player_height = settings.height
 	_setup_xr()
 	arena = Arena.new()
 	add_child(arena)
 	_build_player()
-	select_sfx = AudioStreamPlayer.new()
-	select_sfx.stream = load("res://sfx/select.wav")
-	add_child(select_sfx)
-	_build_menu()
-	_build_results()
-	_build_pause_menu()
-	_show(menu)
+	settings.apply_audio()
+	for id: String in ["select", "back", "finish"]:
+		var sound := AudioStreamPlayer.new()
+		sound.stream = load("res://sfx/%s.wav" % id)
+		sound.bus = &"Sfx"
+		sound.volume_db = -6.0
+		add_child(sound)
+		_ui_sfx[id] = sound
+	menu_music = AudioStreamPlayer.new()
+	menu_music.bus = &"Music"
+	add_child(menu_music)
+	menus = Menus.new()
+	add_child(menus)
+	menus.setup(self)
+	open_page("main")
 	_load_version()
 	_check_update()
 	if shot_dir != "":
@@ -97,8 +104,14 @@ func _ready() -> void:
 		head.rotation_degrees.x = -14.0
 	elif autotest:
 		desktop = false
-		_autotest_queue = ["Workout 10"]
-		_start_session(_autotest_queue.pop_front())
+		_autotest_queue = [start_challenge]
+		# Every challenge twist at the highest level, whatever today's one is.
+		var mains := _tracks_with_role("main")
+		for id: String in MapGen.MODIFIERS:
+			var block := {"track": mains[_autotest_queue.size() % mains.size()], "mode": "mix", "intensity": 4}
+			_autotest_queue.append(func(): _start_session("Test " + id, [block], {"modifier": id, "seed": 7}))
+		_test_menus()
+		start_workout(10)
 
 
 func _setup_xr() -> void:
@@ -179,254 +192,103 @@ func _build_player() -> void:
 			hands[side] = h
 
 
-func _build_menu() -> void:
-	menu = Node3D.new()
-	add_child(menu)
-	var h := player_height
-	var title := Fx.label("KINETIK", 240, Color.WHITE, 0.0026)
-	var bold := FontVariation.new()
-	bold.base_font = ThemeDB.fallback_font
-	bold.variation_embolden = 1.1
-	bold.spacing_glyph = 14
-	title.font = bold
-	title.outline_size = 24
-	title.outline_modulate = Color("7e22ce")
-	title.position = Vector3(0, h * 1.41, -3.0)
-	menu.add_child(title)
-	var sub := Fx.label("Schlag auf eine Kugel, um zu starten", 64, Fx.TEXT, 0.0025)
-	sub.position = Vector3(0, h * 1.2, -3.0)
-	menu.add_child(sub)
-
-	var xs := [-0.42, 0.0, 0.42]
-	# Upper row: guided workouts. Lower row: free play and calibration.
-	for i in WORKOUT_MINUTES.size():
-		var kind := "Workout %d" % WORKOUT_MINUTES[i]
-		_menu_button("Workout\n%d Min" % WORKOUT_MINUTES[i], Fx.RIGHT, Vector3(xs[i], h * 0.86, -0.6),
-			func(): _start_session(kind), str(WORKOUT_MINUTES[i]))
-	_menu_button("Rhythmus\nfrei", Fx.LEFT, Vector3(-0.63, h * 0.56, -0.6), func(): _start_session("Rhythmus"))
-	_menu_button("Ausweichen\nfrei", Fx.LEFT, Vector3(-0.21, h * 0.56, -0.6), func(): _start_session("Ausweichen"))
-	_menu_button("Höhe\nkalibrieren", Fx.GOOD, Vector3(0.21, h * 0.56, -0.6), _calibrate)
-	quit_button = _menu_button("Spiel\nbeenden", Fx.BAD, Vector3(0.63, h * 0.56, -0.6), _quit_pressed)
-
-	height_label = Fx.label("", 48, Fx.TEXT, 0.0022)
-	height_label.position = Vector3(0, h * 1.12, -3.0)
-	menu.add_child(height_label)
-	_update_height_label()
-	# System board on the right: FPS, version, controller diagnostics.
-	var board := Fx.panel(Vector2(1.15, 0.8), Color("a855f7"))
-	board.position = Vector3(1.6, h * 0.66, -1.3)
-	board.rotation_degrees.y = -50.0
-	menu.add_child(board)
-	var head_l := Fx.label("SYSTEM", 52, Fx.MUTED, 0.0013)
-	head_l.position = Vector3(0, 0.31, 0.02)
-	board.add_child(head_l)
-	fps_label = Fx.label("", 90, Fx.TEXT, 0.0013)
-	fps_label.position = Vector3(0, 0.2, 0.02)
-	board.add_child(fps_label)
-	diag_label = _board_text(board, -0.12)
-
-	update_button = PunchButton.new()
-	update_button.setup("Update\ninstallieren", Fx.WARN)
-	update_button.position = Vector3(0.84, h * 0.86, -0.6)
-	update_button.pressed.connect(_start_update)
-	update_button.visible = false
-	menu.add_child(update_button)
-	buttons.append(update_button)
-	update_label = _board_text(board, 0.08)
-
-	stats_panel = Node3D.new()
-	stats_panel.position = Vector3(-1.6, h * 0.62, -1.3)
-	stats_panel.rotation_degrees.y = 50.0
-	menu.add_child(stats_panel)
-	_refresh_stats()
-
-
-func _board_text(board: Node3D, y: float) -> Label3D:
-	var l := Fx.label("", 34, Fx.MUTED, 0.0013)
-	l.position = Vector3(0, y, 0.02)
-	l.width = 1.0 / 0.0013
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	board.add_child(l)
-	return l
-
-
-func _menu_button(text: String, color: Color, pos: Vector3, action: Callable, symbol := "") -> PunchButton:
-	var b := PunchButton.new()
-	b.symbol = symbol
-	b.setup(text, color)
-	b.position = pos
-	b.pressed.connect(action)
-	menu.add_child(b)
-	buttons.append(b)
-	return b
-
-
-## Asks once more, so a stray punch does not close the game.
-func _quit_pressed() -> void:
-	select_sfx.play()
-	if Time.get_ticks_msec() < _quit_until:
-		print("Kinetik: beendet")
-		get_tree().quit()
-		return
-	_quit_until = Time.get_ticks_msec() + 4000
-	quit_button.set_text("Sicher?\nNochmal schlagen")
-	get_tree().create_timer(4.0).timeout.connect(func(): quit_button.set_text("Spiel\nbeenden"))
-
-
-## Rebuilds the statistics board: streak, weekly goal and the last 7 days.
-func _refresh_stats() -> void:
-	for c in stats_panel.get_children():
-		c.queue_free()
-	var glass := Fx.panel(Vector2(1.15, 1.18), Fx.LEFT)
-	glass.position = Vector3(0, 0.26, -0.03)
-	stats_panel.add_child(glass)
-	var week := store.week_minutes()
-	var goal := store.weekly_goal_min
-	var text := "STATISTIK\n\nSerie: %d %s\nDiese Woche: %d / %d Min\n%d Trainings · %d kcal gesamt" % [
-		store.streak(), "Tag" if store.streak() == 1 else "Tage", int(week), goal,
-		store.sessions.size(), int(store.total_kcal())]
-	var l := Fx.label(text, 52, Fx.TEXT, 0.0013)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	l.position = Vector3(0, 0.75, 0)
-	stats_panel.add_child(l)
-
-	# Weekly goal progress bar.
-	var bar_w := 0.9
-	var frac := clampf(week / maxf(1.0, goal), 0.0, 1.0)
-	var bg := BoxMesh.new()
-	bg.size = Vector3(bar_w, 0.035, 0.01)
-	stats_panel.add_child(Fx.mesh(bg, Fx.flat_mat(Color("1e293b")), Vector3(0, 0.28, 0)))
-	if frac > 0.0:
-		var fg := BoxMesh.new()
-		fg.size = Vector3(bar_w * frac, 0.037, 0.012)
-		var col := Fx.GOOD if frac >= 1.0 else Fx.RIGHT
-		stats_panel.add_child(Fx.mesh(fg, Fx.glow_mat(col, 1.2), Vector3(-bar_w * (1.0 - frac) / 2.0, 0.28, 0.002)))
-
-	# Minutes per day for the last 7 days.
-	var days := store.last7()
-	var top := 30.0
-	for m in days:
-		top = maxf(top, m)
-	var now := int(Time.get_unix_time_from_system()) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60
-	for i in 7:
-		var x := -0.39 + i * 0.13
-		var hgt := 0.32 * float(days[i]) / top
-		var day_name: String = WEEKDAYS[Time.get_date_dict_from_unix_time(now - (6 - i) * 86400)["weekday"]]
-		if hgt > 0.0:
-			var col := BoxMesh.new()
-			col.size = Vector3(0.08, hgt, 0.02)
-			var c := Fx.LEFT if i < 6 else Fx.RIGHT
-			stats_panel.add_child(Fx.mesh(col, Fx.glow_mat(c, 1.0), Vector3(x, -0.18 + hgt / 2.0, 0)))
-		var dl := Fx.label(day_name, 36, Fx.MUTED, 0.0018)
-		dl.position = Vector3(x, -0.24, 0)
-		stats_panel.add_child(dl)
-	var cap := Fx.label("Minuten pro Tag", 36, Fx.MUTED, 0.0018)
-	cap.position = Vector3(0, 0.2, 0)
-	stats_panel.add_child(cap)
-
-
-func _build_results() -> void:
-	results = Node3D.new()
-	add_child(results)
-	var panel := Fx.label("", 64, Fx.TEXT, 0.0024)
-	panel.name = "Panel"
-	panel.position = Vector3(0, player_height * 1.24, -2.6)
-	var glass := Fx.panel(Vector2(4.1, 1.5), Color("a855f7"))
-	glass.position = panel.position + Vector3(0, 0, -0.03)
-	results.add_child(glass)
-	results.add_child(panel)
-	var again := PunchButton.new()
-	again.setup("Nochmal", Fx.RIGHT)
-	again.position = Vector3(-0.25, player_height * 0.76, -0.6)
-	again.pressed.connect(func(): _start_session(session.get("kind", "Workout 10")))
-	results.add_child(again)
-	buttons.append(again)
-	var back := PunchButton.new()
-	back.setup("Menü", Fx.LEFT)
-	back.position = Vector3(0.25, player_height * 0.76, -0.6)
-	back.pressed.connect(_back_to_menu)
-	results.add_child(back)
-	buttons.append(back)
-
-
-func _show(node: Node3D) -> void:
-	menu.visible = node == menu
-	results.visible = node == results
-	pause_menu.visible = node == pause_menu
-	if node == menu or node == results:
+## Shows a menu page and the music that belongs to it.
+func open_page(id: String) -> void:
+	if id != "free":
+		_preview = {}
 		arena.set_theme("menu")
+		_play_menu_music()
+	menus.show_page(id)
 
 
-func _build_pause_menu() -> void:
-	pause_menu = Node3D.new()
-	add_child(pause_menu)
-	var h := player_height
-	var title := Fx.label("PAUSE", 160, Fx.TEXT, 0.003)
-	title.position = Vector3(0, h * 1.2, -2.6)
-	pause_menu.add_child(title)
-	var items := [
-		["Weiter", Fx.GOOD, _resume],
-		["Block\nüberspringen", Fx.LEFT, _skip_block],
-		["Training\nbeenden", Fx.BAD, _end_session_early],
-	]
-	for i in items.size():
-		var b := PunchButton.new()
-		b.setup(items[i][0], items[i][1])
-		b.position = Vector3(-0.42 + i * 0.42, h * 0.8, -0.6)
-		b.pressed.connect(items[i][2])
-		pause_menu.add_child(b)
-		buttons.append(b)
+func play_ui(sound: String) -> void:
+	(_ui_sfx[sound] as AudioStreamPlayer).play()
+
+
+func _play_menu_music() -> void:
+	var stream: AudioStreamOggVorbis = load("res://music/menu.ogg")
+	if menu_music.stream == stream and menu_music.playing:
+		return
+	stream.loop = true
+	menu_music.stream = stream
+	menu_music.volume_db = -30.0
+	menu_music.play()
+	create_tween().tween_property(menu_music, "volume_db", -4.0, 1.5)
+
+
+## Plays the liveliest part of a song while it is selected on the free play page.
+func preview(track: Dictionary, mode: String) -> void:
+	arena.set_theme(mode)
+	if _preview == track and menu_music.playing:
+		return
+	_preview = track
+	var bar := 0
+	for s in track["sections"]:
+		if int(s["energy"]) >= 2 or track["role"] == "cooldown" and int(s["energy"]) == 1:
+			break
+		bar += int(s["bars"])
+	menu_music.stream = Game.make_stream(track, 0.0)
+	menu_music.volume_db = -3.0
+	menu_music.play(bar * 240.0 / float(track["bpm"]))
+
+
+## Lets the arena move to the previewed song.
+func _update_preview() -> void:
+	if _preview.is_empty():
+		arena.set_idle()
+		return
+	if not menu_music.playing:
+		menu_music.play()
+	var beats := menu_music.get_playback_position() * float(_preview["bpm"]) / 60.0
+	arena.set_beat(exp(-fposmod(beats, 1.0) * 4.5), beats, 4.0)
 
 
 func _pause() -> void:
 	if game == null or game.paused or game.done:
 		return
 	game.set_paused(true)
-	select_sfx.play()
-	_show(pause_menu)
+	play_ui("select")
+	menus.show_page("pause")
 
 
-func _resume() -> void:
+func resume() -> void:
 	if game == null:
 		return
-	_show(null)
+	menus.show_page("")
 	game.set_paused(false)
 
 
-func _skip_block() -> void:
+func skip_block() -> void:
 	if game == null:
 		return
-	_show(null)
-	game.set_paused(false)
+	resume()
 	game.abort()
 
 
 ## Ends the whole session now; what was played so far still counts.
-func _end_session_early() -> void:
+func end_session_early() -> void:
 	if game == null:
 		return
-	_show(null)
-	game.set_paused(false)
+	resume()
 	session["index"] = session["blocks"].size()
 	game.abort()
 
 
-func _calibrate() -> void:
-	select_sfx.play()
-	if not desktop:
+## Measures the body height from the headset and rebuilds the menus to fit.
+func calibrate() -> void:
+	if not desktop and not autotest:
 		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
-		# Eye height is about 93 % of body height.
-		player_height = clampf(head.position.y / 0.93, 1.2, 2.2)
-	_update_height_label()
+		_measure_height()
+	menus.rebuild.call_deferred()
 
 
-func _update_height_label() -> void:
-	height_label.text = "Körpergröße: %.2f m · gerade hinstellen und kalibrieren" % player_height
-
-
-func _back_to_menu() -> void:
-	_refresh_stats()
-	_show(menu)
+func _measure_height() -> void:
+	# Eye height is about 93 % of body height. Ignore a headset lying around.
+	if head.position.y < 1.0:
+		return
+	player_height = clampf(head.position.y / 0.93, 1.2, 2.2)
+	settings.height = player_height
+	settings.save()
 
 
 func _tracks_with_role(role: String) -> Array:
@@ -457,26 +319,56 @@ func _plan_workout(minutes: int) -> Array:
 			middle[k]["intensity"] = 1 if minutes >= 20 else 2
 		elif frac < 0.75 and minutes >= 20:
 			middle[k]["intensity"] = 3
+	for b in middle:
+		b["intensity"] = clampi(int(b["intensity"]) + settings.level - 2, 1, 4)
 	return [{"track": warm, "mode": "warmup", "intensity": 1}] + middle + [{"track": cool, "mode": "cooldown", "intensity": 1}]
 
 
-func _start_session(kind: String) -> void:
-	select_sfx.play()
-	var blocks: Array = []
-	if kind.begins_with("Workout"):
-		blocks = _plan_workout(int(kind.split(" ")[1]))
-	else:
-		var mains := _tracks_with_role("main")
-		var mode := "rhythmus" if kind == "Rhythmus" else "ausweichen"
-		blocks = [{"track": mains[randi() % mains.size()], "mode": mode, "intensity": 2}]
-	session = {"kind": kind, "blocks": blocks, "index": 0, "totals": {}}
+func start_workout(minutes: int) -> void:
+	_start_session("Workout %d" % minutes, _plan_workout(minutes), {"adaptive": settings.adaptive})
+
+
+func start_free() -> void:
+	_start_session(menus.free_kind(), [{"track": tracks[menus.free_track],
+		"mode": Menus.FREE_MODES[menus.free_mode], "intensity": menus.free_level}])
+
+
+func start_challenge() -> void:
+	var c := challenge()
+	_start_session(CHALLENGE, [{"track": c["track"], "mode": "mix", "intensity": 3}],
+		{"modifier": c["modifier"], "seed": c["seed"]})
+
+
+## Today's challenge: song, twist and beat map follow from the date, so it is
+## the same for everybody and all day long.
+func challenge() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = StatsStore.today().hash()
+	var mains := _tracks_with_role("main")
+	var id: String = MapGen.MODIFIERS.keys()[rng.randi() % MapGen.MODIFIERS.size()]
+	return {"track": mains[rng.randi() % mains.size()], "modifier": id, "seed": rng.randi(),
+		"name": MapGen.MODIFIERS[id][0], "text": MapGen.MODIFIERS[id][1]}
+
+
+func repeat_session() -> void:
+	_start_session(session["kind"], session["blocks"], session["options"])
+
+
+## blocks: [{track, mode, intensity}]. options: see Game.start().
+func _start_session(kind: String, blocks: Array, options := {}) -> void:
+	session = {"kind": kind, "blocks": blocks, "options": options, "index": 0, "totals": {}, "carry": 0}
+	menu_music.stop()
+	_preview = {}
 	if not desktop and not autotest:
 		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
+		if settings.height == 0.0:
+			_measure_height()
+			menus.rebuild.call_deferred()
 	_start_block()
 
 
 func _start_block() -> void:
-	_show(null)
+	menus.show_page("")
 	if game:
 		game.queue_free()
 	var blocks: Array = session["blocks"]
@@ -492,7 +384,10 @@ func _start_block() -> void:
 	game = Game.new()
 	add_child(game)
 	arena.set_theme(b["mode"])
-	game.start(self, b["track"], b["mode"], b["intensity"], info, lead)
+	var intensity: int = b["intensity"]
+	if b["mode"] not in ["warmup", "cooldown"]:
+		intensity = clampi(intensity + int(session["carry"]), 1, 4)
+	game.start(self, b["track"], b["mode"], intensity, info, lead, session["options"])
 	game.finished.connect(_on_block_finished)
 
 
@@ -504,8 +399,13 @@ func _on_block_finished(stats: Dictionary) -> void:
 			continue
 		if key == "max_combo":
 			totals[key] = maxi(int(totals.get(key, 0)), int(stats[key]))
+		elif key == "top_speed":
+			totals[key] = maxf(totals.get(key, 0.0), stats[key])
 		else:
 			totals[key] = totals.get(key, 0) + stats[key]
+	# If the level was adapted, the next block starts from there.
+	if game.adaptive:
+		session["carry"] = clampi(int(session["carry"]) + game.level - game._base_level, -1, 1)
 	game.queue_free()
 	game = null
 	session["index"] += 1
@@ -523,28 +423,40 @@ func _finish_session() -> void:
 	if float(t.get("seconds", 0.0)) >= 30.0:
 		store.add_session(kind, t)
 	if t.is_empty():
-		_back_to_menu()
+		open_page("main")
 		return
-	var hits: int = t["perfect"] + t["good"] + t["ok"]
-	var quote := 100.0 * hits / maxf(1.0, t["punches"])
-	var record := "  NEUER REKORD!" if t["score"] > best_before else ""
-	var text := "%s geschafft!\n\n%d Punkte%s · beste Combo %d\nTreffer %d / %d (%.0f %%) · davon perfekt %d\nKniebeugen %d · ausgewichen %d / %d\nca. %d kcal in %s (grobe Schätzung)\n\nSerie: %d Tage · Woche: %d / %d Min" % [
-		kind, t["score"], record, t["max_combo"], hits, t["punches"], quote,
-		t["perfect"], t["squats"], t["dodges"], t["obstacles"],
-		int(t["kcal"]), Game._fmt(t["seconds"]),
-		store.streak(), int(store.week_minutes()), store.weekly_goal_min]
-	(results.get_node("Panel") as Label3D).text = text
+	open_page("results")
+	menus.fill_results(kind, t, best_before)
 	print("SESSION %s blocks=%d minutes=%.1f streak=%d week=%.1f saved=%d" % [
 		kind, session["blocks"].size(), t["seconds"] / 60.0, store.streak(), store.week_minutes(), store.sessions.size()])
 	if autotest and shot_dir == "":
 		if _autotest_queue.is_empty():
 			# Quits through the menu button: first press asks, second one closes.
-			_quit_pressed()
-			_quit_pressed()
+			menus.quit_pressed()
+			menus.quit_pressed()
 		else:
-			_start_session(_autotest_queue.pop_front())
+			(_autotest_queue.pop_front() as Callable).call()
 		return
-	_show(results)
+	play_ui("finish")
+	if StatsStore.rank(t) in ["S", "A"]:
+		arena.fireworks(12)
+
+
+## Autotest: goes through all menu pages once.
+func _test_menus() -> void:
+	for page: String in ["settings", "free", "main"]:
+		open_page(page)
+		for b in menus.buttons.duplicate():
+			if page != "main" and b.is_visible_in_tree() and not b.text in ["Zurück", "START"]:
+				b.pressed.emit()
+	menus.rebuild()
+	var fresh := Settings.new()
+	fresh.load_file(settings.path)
+	var plan := challenge()
+	print("TEST menus ok=", fresh.level == settings.level and menus.page == "main" and plan == challenge(),
+		" free=", menus.free_kind(), " challenge=", plan["name"])
+	settings = Settings.new()
+	settings.path = "user://kinetik_settings_test.json"
 
 
 var _pause_tested := false
@@ -556,12 +468,12 @@ func _process(delta: float) -> void:
 		if not _pause_tested and game.song_time > 5.0:
 			_pause_tested = true
 			_pause()
-			print("TEST pause ok=", game.paused, " menu=", pause_menu.visible)
+			print("TEST pause ok=", game.paused, " menu=", menus.page == "pause")
 		elif game.paused:
-			_skip_block()
+			skip_block()
 			print("TEST skip")
-	if menu.visible:
-		fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	if menus.page == "main":
+		menus.fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	if shot_dir != "":
 		_shots()
 	if desktop:
@@ -570,19 +482,19 @@ func _process(delta: float) -> void:
 		_check_controller_poses(delta)
 		if game == null or game.paused:
 			_gaze_select(delta)
-		if menu.visible:
+		if menus.page == "main":
 			_update_diagnostics()
 	if game == null or game.paused:
-		for b in buttons:
+		for b in menus.buttons.duplicate():
 			b.check(hands.values(), desktop)
 	if game == null:
-		arena.set_idle()
+		_update_preview()
 	if xr_interface and not desktop and not autotest:
 		_watch_framerate(delta)
 	if _update_http and _update_http.get_http_client_status() == HTTPClient.STATUS_BODY:
 		var total := _update_http.get_body_size()
 		if total > 0:
-			update_label.text = "Lade Update … %d %%" % (100 * _update_http.get_downloaded_bytes() / total)
+			menus.update_label.text = "Lade Update … %d %%" % (100 * _update_http.get_downloaded_bytes() / total)
 
 
 var _slow_time := 0.0
@@ -632,7 +544,7 @@ func _on_controller_button(side: String, action: String) -> void:
 		if game and not game.paused:
 			_pause()
 		elif game and game.paused:
-			_resume()
+			resume()
 		return
 	if (game != null and not game.paused) or not action in ["trigger_click", "ax_button", "select_button"]:
 		return
@@ -646,7 +558,7 @@ func _on_controller_button(side: String, action: String) -> void:
 func _button_on_ray(from: Vector3, dir: Vector3) -> PunchButton:
 	var best: PunchButton = null
 	var best_t := INF
-	for b in buttons:
+	for b in menus.buttons:
 		if not b.is_visible_in_tree():
 			continue
 		var to := b.global_position - from
@@ -676,7 +588,6 @@ func _gaze_select(delta: float) -> void:
 	if _gaze_time >= GAZE_SECONDS:
 		_gaze_time = 0.0
 		target.set_focus(0.0)
-		select_sfx.play()
 		target.press()
 
 
@@ -699,14 +610,14 @@ func _update_diagnostics() -> void:
 	var text := "\n".join(lines)
 	if text != _diag_text:
 		_diag_text = text
-		diag_label.text = text
+		menus.diag_label.text = text
 		print("Kinetik Diagnose: ", text.replace("\n", " | "))
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_P] and game:
 		if game.paused:
-			_resume()
+			resume()
 		else:
 			_pause()
 	if not desktop:
@@ -740,6 +651,8 @@ func _desktop_controls(delta: float) -> void:
 		_punch[side] = maxf(0.0, _punch[side] - delta)
 		var k: float = sin(_punch[side] / 0.16 * PI)
 		h.position = rest.lerp(_aim, k)
+		if Input.is_key_pressed(KEY_SPACE):
+			h.position = Guard.fist_position(cam.position, side)
 
 
 ## Screenshot mode for the README: menu, a punch moment, a dodge moment.
@@ -753,6 +666,9 @@ func _shots() -> void:
 		["mix", "hochspannung", "mix", 14.0],
 		["cooldown", "ausklang", "cooldown", 12.0],
 		["ergebnis", "results", "", 0.0],
+		["songauswahl", "page", "free", 0.0],
+		["einstellungen", "page", "settings", 0.0],
+		["deckung", "neon_puls", "rhythmus", -2.0],
 	]
 	# --only=a,b renders just these pictures.
 	for a in OS.get_cmdline_user_args():
@@ -766,7 +682,7 @@ func _shots() -> void:
 	if step[1] == "gallery":
 		if _gallery == null:
 			_frames = 0
-			_show(null)
+			menus.show_page("")
 			head.position = Vector3(0, player_height * 0.93, 0)
 			head.rotation_degrees.x = -8.0
 			_gallery = Node3D.new()
@@ -784,20 +700,27 @@ func _shots() -> void:
 			_save_shot(step[0])
 		return
 	if step[1] == "results":
-		if not results.visible:
+		if menus.page != "results":
 			_frames = 0
-			head.position = Vector3(0, player_height * 0.93, 0.7)
-			head.rotation_degrees.x = -4.0
-			session = {"kind": "Workout 20", "blocks": [], "totals": {"perfect": 512, "good": 48, "ok": 9, "score": 684300,
-				"punches": 590, "squats": 61, "kcal": 163.0, "max_combo": 214, "dodges": 88, "obstacles": 92, "seconds": 1210.0}}
+			_menu_camera()
+			session = {"kind": "Workout 20", "blocks": [], "options": {}, "totals": {"perfect": 512, "good": 48, "ok": 9, "score": 684300,
+				"punches": 590, "squats": 61, "kcal": 163.0, "max_combo": 214, "dodges": 88, "obstacles": 92, "guards": 12, "guards_ok": 12,
+				"top_speed": 8.7, "seconds": 1210.0}}
 			_finish_session()
-		elif _frames == 180:
+		elif _frames == 60:
+			_save_shot(step[0])
+		return
+	if step[1] == "page":
+		if menus.page != step[2]:
+			_frames = 0
+			_menu_camera()
+			open_page(step[2])
+		elif _frames == 30:
 			_save_shot(step[0])
 		return
 	if step[1] == "":
 		# Step back a little so the whole menu fits the flat screenshot.
-		head.position = Vector3(0, player_height * 0.93, 0.7)
-		head.rotation_degrees.x = -4.0
+		_menu_camera()
 		if _frames == 30:
 			_save_shot(step[0])
 		return
@@ -806,24 +729,30 @@ func _shots() -> void:
 		var track: Dictionary = tracks.filter(func(t): return t["id"] == step[1])[0]
 		game = Game.new()
 		add_child(game)
-		_show(null)
+		menus.show_page("")
+		menu_music.stop()
 		arena.set_theme(step[2], true)
 		game.start(self, track, step[2], 3)
 		return
 	var when: float = step[3]
 	if when < 0.0:
-		# Just before the first tilted barrier reaches the player.
+		# Just before the first tilted barrier or shock wave reaches the player.
 		for e in game.events:
-			if e["type"] == "slant":
+			if e["type"] == ("slant" if when == -1.0 else "guard"):
 				when = float(e["t"]) - 0.45
 				break
 	if game.song_time >= when and not _shooting:
 		_save_shot(step[0])
 
 
+func _menu_camera() -> void:
+	head.position = Vector3(0, player_height * 0.93, 1.0)
+	head.rotation_degrees.x = -4.0
+
+
 ## Example history so the screenshot shows a filled statistics board.
 func _seed_demo_stats() -> void:
-	var demo := {"perfect": 150, "good": 20, "ok": 5, "score": 90000, "punches": 190, "squats": 30, "kcal": 120.0}
+	var demo := {"perfect": 150, "good": 20, "ok": 5, "score": 90000, "punches": 190, "squats": 30, "kcal": 120.0, "dodges": 60, "obstacles": 62, "top_speed": 7.9}
 	for d in [6, 5, 3, 2, 1]:
 		var s := demo.duplicate()
 		s["seconds"] = 600.0 + d * 240.0
@@ -860,7 +789,7 @@ func _load_version() -> void:
 		var v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 		if v is Dictionary:
 			version = v
-	update_label.text = "Build %s (%s)" % [version["build"], version["commit"]] if int(version["build"]) > 0 else "Entwicklerversion"
+	menus.update_label.text = "Build %s (%s)" % [version["build"], version["commit"]] if int(version["build"]) > 0 else "Entwicklerversion"
 
 
 func _update_asset_name() -> String:
@@ -876,7 +805,7 @@ func _check_update() -> void:
 	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray):
 		http.queue_free()
 		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-			update_label.text += " · Update-Prüfung nicht möglich (%d)" % code
+			menus.update_label.text += " · Update-Prüfung nicht möglich (%d)" % code
 			print("Kinetik: Update-Prüfung nicht möglich (%d / %d)" % [result, code])
 			return
 		var rel: Variant = JSON.parse_string(body.get_string_from_utf8())
@@ -884,17 +813,17 @@ func _check_update() -> void:
 			return
 		var latest := int(String(rel.get("tag_name", "")).trim_prefix("build-"))
 		if latest <= int(version["build"]):
-			update_label.text += " · aktuell"
+			menus.update_label.text += " · aktuell"
 			print("Kinetik: Build %d ist aktuell" % int(version["build"]))
 			return
 		for asset in rel.get("assets", []):
 			if asset.get("name", "") == _update_asset_name():
 				_update_url = asset["browser_download_url"]
-				update_button.visible = true
-				update_label.text += " · Update auf Build %d verfügbar" % latest
+				menus.update_button.visible = true
+				menus.update_label.text += " · Update auf Build %d verfügbar" % latest
 				print("Kinetik: Update auf Build %d verfügbar" % latest)
 				if OS.get_environment("KINETIK_UPDATE_AUTO") == "1":
-					_start_update())
+					start_update())
 	# KINETIK_UPDATE_API lets tests point the updater at a local server.
 	var api := OS.get_environment("KINETIK_UPDATE_API")
 	if api == "":
@@ -904,7 +833,7 @@ func _check_update() -> void:
 
 
 ## Downloads the new build next to the running one, swaps it in and restarts.
-func _start_update() -> void:
+func start_update() -> void:
 	if _update_url == "" or _update_http:
 		return
 	var exe := OS.get_executable_path()
@@ -912,20 +841,20 @@ func _start_update() -> void:
 	_update_http = HTTPRequest.new()
 	_update_http.download_file = tmp
 	add_child(_update_http)
-	update_label.text = "Lade Update …"
+	menus.update_label.text = "Lade Update …"
 	_update_http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray):
 		_update_http.queue_free()
 		_update_http = null
 		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-			update_label.text = "Update fehlgeschlagen (%d / %d)" % [result, code]
+			menus.update_label.text = "Update fehlgeschlagen (%d / %d)" % [result, code]
 			DirAccess.remove_absolute(tmp)
 			return
 		OS.execute("chmod", ["+x", tmp])
 		# Linux allows replacing a running executable by renaming over it.
 		if DirAccess.rename_absolute(tmp, exe) != OK:
-			update_label.text = "Update geladen, aber %s ist nicht beschreibbar" % exe.get_base_dir()
+			menus.update_label.text = "Update geladen, aber %s ist nicht beschreibbar" % exe.get_base_dir()
 			return
-		update_label.text = "Update installiert, starte neu …"
+		menus.update_label.text = "Update installiert, starte neu …"
 		print("Kinetik: Update installiert, starte neu")
 		# Wait briefly so this process has released its VR session first.
 		OS.create_process("/bin/sh", PackedStringArray(["-c", "sleep 2; exec \"$0\" \"$@\"", exe]) + OS.get_cmdline_args())

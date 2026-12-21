@@ -37,6 +37,7 @@ var _now := {}
 var _to := {}
 var _theme_t := 1.0
 var _idle_beats := 0.0
+var _cheer := 0.0
 var _playing := false
 var _levels := PackedFloat32Array()
 var _spectrum: AudioEffectSpectrumAnalyzerInstance
@@ -96,6 +97,19 @@ func reduce_detail() -> bool:
 	return true
 
 
+## A flash through the whole arena, e.g. for a combo milestone.
+func cheer() -> void:
+	_cheer = 1.0
+
+
+## Fireworks at the end of a good session.
+func fireworks(count: int) -> void:
+	for i in count:
+		get_tree().create_timer(0.3 + i * 0.35).timeout.connect(func():
+			var pos := Vector3(randf_range(-9, 9), randf_range(6, 11), randf_range(-24, -16))
+			Fx.firework(self, pos, [Fx.LEFT, Fx.RIGHT, Fx.GOOD, Fx.WARN, _now["accent"]].pick_random()))
+
+
 func set_idle() -> void:
 	_playing = false
 
@@ -107,10 +121,12 @@ func _process(delta: float) -> void:
 	if not _playing:
 		_idle_beats += delta * 0.5
 		_apply_beat(0.0, _idle_beats, 0.0)
+	_cheer = maxf(0.0, _cheer - delta * 1.2)
 	_update_levels(delta)
 
 
 func _apply_beat(p: float, beats: float, bars: float) -> void:
+	p = maxf(p, _cheer)
 	for m: ShaderMaterial in [_sky, _floor, _lane, _terrain]:
 		m.set_shader_parameter("pulse", p)
 	_lane.set_shader_parameter("beats", fposmod(beats, 64.0))
@@ -118,7 +134,7 @@ func _apply_beat(p: float, beats: float, bars: float) -> void:
 	# The flash runs through the arches from far to near.
 	for i in _arches.size():
 		var phase := fposmod(beats + i * 0.14, 1.0)
-		_arches[i].set_shader_parameter("rim_energy", 0.9 + 1.5 * exp(-phase * 4.0))
+		_arches[i].set_shader_parameter("rim_energy", 0.9 + 1.5 * exp(-phase * 4.0) + _cheer * 4.0)
 
 
 func _apply_theme(f: float) -> void:
@@ -143,12 +159,9 @@ func _apply_theme(f: float) -> void:
 
 ## The music plays on its own bus so the bars react to it and not to hit sounds.
 func _setup_spectrum() -> void:
+	Settings.setup_buses()
 	var bus := AudioServer.get_bus_index("Music")
-	if bus < 0:
-		bus = AudioServer.bus_count
-		AudioServer.add_bus(bus)
-		AudioServer.set_bus_name(bus, "Music")
-		AudioServer.set_bus_send(bus, "Master")
+	if AudioServer.get_bus_effect_count(bus) == 0:
 		var fx := AudioEffectSpectrumAnalyzer.new()
 		fx.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_1024
 		AudioServer.add_bus_effect(bus, fx)
@@ -157,13 +170,11 @@ func _setup_spectrum() -> void:
 
 func _update_levels(delta: float) -> void:
 	for i in BANDS:
-		var v := 0.0
-		if _playing and _spectrum:
+		var v := 0.0 if _playing else 0.14 + 0.06 * sin(_idle_beats * 2.0 + i * 0.9)
+		if _spectrum:
 			var m := _spectrum.get_magnitude_for_frequency_range(BAND_EDGES[i], BAND_EDGES[i + 1]).length()
 			# Higher bands are quieter, lift them a little.
-			v = clampf((linear_to_db(maxf(m, 0.00001)) + 62.0 + i * 2.5) / 50.0, 0.0, 1.0)
-		else:
-			v = 0.16 + 0.08 * sin(_idle_beats * 2.0 + i * 0.9)
+			v = maxf(v, clampf((linear_to_db(maxf(m, 0.00001)) + 62.0 + i * 2.5) / 50.0, 0.0, 1.0))
 		v = maxf(v, 0.05)
 		# Jump up quickly, fall slowly.
 		_levels[i] = lerpf(_levels[i], v, 1.0 - exp(-delta * (30.0 if v > _levels[i] else 6.0)))

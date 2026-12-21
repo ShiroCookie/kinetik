@@ -37,6 +37,8 @@ func add_session(kind: String, stats: Dictionary) -> void:
 		"hits": hits,
 		"punches": stats["punches"],
 		"squats": stats["squats"],
+		"top_speed": snappedf(stats.get("top_speed", 0.0), 0.01),
+		"rank": rank(stats),
 	})
 	save()
 
@@ -106,6 +108,34 @@ func best_score(kind: String) -> int:
 		if e["kind"] == kind:
 			best = maxi(best, int(e["score"]))
 	return best
+
+
+## Best score of one kind on one day, e.g. today's challenge.
+func best_on(kind: String, day: String) -> int:
+	var best := 0
+	for e in sessions:
+		if e["kind"] == kind and e["date"] == day:
+			best = maxi(best, int(e["score"]))
+	return best
+
+
+## Hardest punch ever in m/s.
+func best_speed() -> float:
+	var best := 0.0
+	for e in sessions:
+		best = maxf(best, float(e.get("top_speed", 0.0)))
+	return best
+
+
+## S, A, B, C or D: how much of what came was hit, dodged and blocked.
+static func rank(t: Dictionary) -> String:
+	var got: float = t["perfect"] + t["good"] * 0.8 + t["ok"] * 0.5 + t["dodges"] + t.get("guards_ok", 0)
+	var all: float = t["punches"] + t["obstacles"] + t.get("guards", 0)
+	var q := got / maxf(1.0, all)
+	for step: Array in [[0.95, "S"], [0.85, "A"], [0.7, "B"], [0.5, "C"]]:
+		if q >= step[0]:
+			return step[1]
+	return "D"
 
 
 func total_kcal() -> float:

@@ -41,11 +41,13 @@ jobs:
 
       - name: Spiellogik testen (10-Minuten-Workout per Autopilot und Gegenprobe)
         run: |
-          godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotest | tee run.log
+          godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotest 2>&1 | tee run.log
           blocks=$(grep -c '^RESULT' run.log)
           test "$blocks" -ge 5
           test "$(grep -c '"bumps":0.*"missed":0' run.log)" = "$blocks"
           grep -q '^SESSION Workout 10.*saved=1' run.log
+          grep -q '^TEST menus ok=true' run.log
+          test "$(grep -c 'SCRIPT ERROR' run.log)" = 0
           godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotest --idle | tee idle.log
           test "$(grep -c '"perfect":0' idle.log)" = "$(grep -c '^RESULT' idle.log)"
 

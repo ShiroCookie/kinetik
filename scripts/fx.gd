@@ -185,8 +185,8 @@ static func shatter(parent: Node, pos: Vector3, color: Color, dir: Vector3, powe
 
 
 ## Floating text that rises and fades, e.g. "PERFEKT".
-static func popup(parent: Node, pos: Vector3, text: String, color: Color) -> void:
-	var l := label(text, 72, color, 0.0011)
+static func popup(parent: Node, pos: Vector3, text: String, color: Color, size := 72) -> void:
+	var l := label(text, size, color, 0.0011)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	parent.add_child(l)
 	# Further away than the hit itself, so it never blocks the next target.
@@ -197,3 +197,41 @@ static func popup(parent: Node, pos: Vector3, text: String, color: Color) -> voi
 	tw.tween_property(l, "modulate:a", 0.0, 0.6).set_delay(0.15)
 	tw.tween_property(l, "outline_modulate:a", 0.0, 0.6).set_delay(0.15)
 	tw.chain().tween_callback(l.queue_free)
+
+
+## A firework in the sky: flash and a ball of falling sparks.
+static func firework(parent: Node, pos: Vector3, color: Color) -> void:
+	var p := CPUParticles3D.new()
+	var spark := SphereMesh.new()
+	spark.radius = 0.05
+	spark.height = 0.1
+	spark.radial_segments = 6
+	spark.rings = 3
+	p.mesh = spark
+	var mat := glow_mat(color, 2.0)
+	mat.disable_fog = true
+	p.material_override = mat
+	p.amount = 60
+	p.lifetime = 1.5
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.spread = 180.0
+	p.initial_velocity_min = 3.5
+	p.initial_velocity_max = 5.0
+	p.gravity = Vector3(0, -2.2, 0)
+	p.damping_min = 1.0
+	p.damping_max = 1.6
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0, 1))
+	shrink.add_point(Vector2(1, 0))
+	p.scale_amount_curve = shrink
+	parent.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+	var flash := halo(color, 5.0, 1.0)
+	parent.add_child(flash)
+	flash.global_position = pos
+	var tw := flash.create_tween()
+	tw.tween_property(flash.material_override, "shader_parameter/strength", 0.0, 0.5)
+	tw.tween_callback(flash.queue_free)

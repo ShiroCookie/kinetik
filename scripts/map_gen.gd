@@ -3,7 +3,18 @@ class_name MapGen
 ## so every track can be played in every mode and at every intensity.
 ##
 ## Modes: "warmup", "rhythmus", "ausweichen", "mix", "cooldown".
-## Intensity: 1 (easy) .. 3 (hard).
+## Intensity: 1 (easy) .. 4 (extreme).
+##
+## The same seed gives the same bar structure at every intensity, so the game
+## can switch between intensities at any bar line.
+
+## Twists for the daily challenge.
+const MODIFIERS := {
+	"haken": ["Haken-Tag", "Jeder gerade Schlag wird ein Haken"],
+	"kniebeugen": ["Beine-Tag", "Statt Wänden kommen Balken zum Ducken"],
+	"blitz": ["Blitz", "Alles fliegt deutlich schneller auf dich zu"],
+	"doppelt": ["Doppelschlag", "Gerade Schläge mit beiden Fäusten zugleich"],
+}
 
 const MODE_NAMES := {
 	"warmup": "Aufwärmen",
@@ -21,12 +32,18 @@ const PATTERNS := [
 	[[0, "R", "jab", 0.0], [0.5, "L", "jab", 0.0], [1, "R", "hook", 0.0], [2, "L", "hook", 0.0], [3, "R", "upper", -0.12]],
 	[[0, "L", "jab", 0.05], [0.5, "L", "jab", -0.05], [1, "R", "jab", 0.05], [1.5, "R", "jab", -0.05], [2, "L", "hook", 0.0], [3, "R", "hook", 0.0]],
 	[[0, "R", "hook", 0.0], [1, "L", "hook", 0.0], [2, "R", "upper", -0.12], [2.5, "L", "upper", -0.12], [3, "R", "jab", 0.0]],
+	[[0, "L", "jab", 0.0], [0, "R", "jab", 0.0], [1, "L", "hook", 0.0], [2, "L", "jab", 0.0], [2, "R", "jab", 0.0], [3, "R", "hook", 0.0]],
+	# Only at intensity 4: eighth-note combinations.
+	[[0, "L", "jab", 0.0], [0.5, "R", "jab", 0.0], [1, "L", "jab", 0.0], [1.5, "R", "hook", 0.0], [2, "L", "upper", -0.12], [2.5, "R", "jab", 0.0], [3, "L", "jab", 0.0], [3, "R", "jab", 0.0]],
+	[[0, "L", "jab", 0.06], [0.5, "R", "jab", 0.06], [1, "L", "upper", -0.12], [1.5, "R", "upper", -0.12], [2, "L", "jab", 0.0], [2.5, "R", "jab", 0.0], [3, "L", "hook", 0.0], [3.5, "R", "hook", 0.0]],
 ]
+const HARD_PATTERNS := 7
+## Every GUARD_EVERY-th bar of a full section asks for a block instead.
+const GUARD_EVERY := 8
 
 
-static func generate(track: Dictionary, mode: String, intensity: int, seed: int) -> Array:
+static func generate(track: Dictionary, mode: String, intensity: int, seed: int, modifier := "") -> Array:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
 	var beat := 60.0 / float(track["bpm"])
 	var bar_len := beat * 4.0
 	var events: Array = []
@@ -37,6 +54,8 @@ static func generate(track: Dictionary, mode: String, intensity: int, seed: int)
 		for i in int(section["bars"]):
 			var t0 := bar * bar_len
 			bar += 1
+			# Seeded per bar: the choices do not depend on earlier bars.
+			rng.seed = hash([seed, bar])
 			# Leave the first two bars empty to get ready.
 			if bar <= 2:
 				continue
@@ -48,9 +67,37 @@ static func generate(track: Dictionary, mode: String, intensity: int, seed: int)
 					if phrase_dodge and energy >= 1:
 						wall_side = _dodge_bar(events, t0, beat, energy, intensity, wall_side, i, rng)
 					else:
-						_punch_bar(events, t0, beat, energy, intensity, i, rng)
+						if intensity >= 2 and energy >= 2 and bar % GUARD_EVERY == 5:
+							_guard_bar(events, t0, beat)
+						else:
+							_punch_bar(events, t0, beat, energy, intensity, i, rng)
+	if modifier != "":
+		_modify(events, modifier)
 	events.sort_custom(func(a, b): return a["t"] < b["t"])
 	return events
+
+
+static func _modify(events: Array, modifier: String) -> void:
+	var extra: Array = []
+	for e in events:
+		if e["type"] == "punch" and e["kind"] == "jab":
+			if modifier == "haken":
+				e["kind"] = "hook"
+			elif modifier == "doppelt":
+				extra.append(_punch(e["t"], "R" if e["hand"] == "L" else "L", "jab", e["y"]))
+		elif e["type"] == "wall" and modifier == "kniebeugen":
+			e["type"] = "bar"
+	for x in extra:
+		# Never two targets for the same hand at (almost) the same time.
+		if not events.any(func(e): return e["type"] == "punch" and e["hand"] == x["hand"] and absf(e["t"] - x["t"]) < 0.25):
+			events.append(x)
+
+
+## Two jabs, then hold the guard for the wave on beat 3.
+static func _guard_bar(events: Array, t0: float, beat: float) -> void:
+	events.append(_punch(t0, "L", "jab", 0.0))
+	events.append(_punch(t0 + beat, "R", "jab", 0.0))
+	events.append({"t": t0 + 2.5 * beat, "type": "guard"})
 
 
 static func _punch(t: float, hand: String, kind: String, y: float, x := 0.0) -> Dictionary:
@@ -81,10 +128,12 @@ static func _punch_bar(events: Array, t0: float, beat: float, energy: int, inten
 				continue
 			events.append(_punch(t0 + q * beat, "L" if q % 2 == 0 else "R", "jab", rng.randf_range(-0.06, 0.06)))
 		return
-	var max_pattern := {1: 2, 2: 4, 3: PATTERNS.size()}[intensity] as int
+	var max_pattern := {1: 2, 2: 4, 3: HARD_PATTERNS, 4: PATTERNS.size()}[intensity] as int
 	if energy == 2:
 		max_pattern = mini(max_pattern, 4)
-	var pattern: Array = PATTERNS[rng.randi_range(0, max_pattern - 1)]
+	# At intensity 4 the easy patterns are left out.
+	var min_pattern := 3 if intensity == 4 and energy == 3 else 0
+	var pattern: Array = PATTERNS[rng.randi_range(min_pattern, max_pattern - 1)]
 	for p in pattern:
 		events.append(_punch(t0 + float(p[0]) * beat, p[1], p[2], float(p[3]) + rng.randf_range(-0.04, 0.04)))
 
@@ -103,10 +152,15 @@ static func _dodge_bar(events: Array, t0: float, beat: float, energy: int, inten
 		events.append({"t": t0, "type": "bar"})
 	if intensity == 1 and i % 2 == 1:
 		return wall_side
-	if intensity == 3 and energy == 3 and not use_wall and rng.randf() < 0.35:
+	if intensity >= 3 and energy == 3 and not use_wall and rng.randf() < 0.35:
 		events.append({"t": t0 + 2 * beat, "type": "bar"})
 		return wall_side
 	var kind := "hook" if energy >= 2 and rng.randf() < 0.5 else "jab"
 	events.append(_punch(t0 + 2 * beat, "L", kind, 0.0))
+	if intensity == 4:
+		events.append(_punch(t0 + 2.5 * beat, "R", "jab", 0.0))
+		events.append(_punch(t0 + 3 * beat, "L", "upper", -0.12))
+		events.append(_punch(t0 + 3.5 * beat, "R", kind, 0.0))
+		return wall_side
 	events.append(_punch(t0 + 3 * beat, "R", kind, 0.0))
 	return wall_side
