@@ -11,6 +11,8 @@ env:
 jobs:
   export:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       # actions/checkout cannot fetch from SHA-256 repositories, so check out by hand.
       - name: Checkout (SHA-256-Repository)
@@ -55,6 +57,8 @@ jobs:
 
       - name: Exportieren
         run: |
+          # Build number for the in-game updater.
+          printf '{"build": %d, "commit": "%s"}\n' "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::10}" > version.json
           mkdir -p build/pc build/frame
           godot --headless --xr-mode off --export-release "PC-VR (Linux x86_64)" build/pc/kinetik.x86_64
           godot --headless --xr-mode off --export-release "Steam Frame (Linux arm64)" build/frame/kinetik.arm64
@@ -67,3 +71,17 @@ jobs:
         with:
           name: kinetik-steamframe-arm64
           path: build/frame/
+
+      # Every build on main becomes a release; the game checks the newest one
+      # (needs a public repository, GitHub's API refuses anonymous access otherwise).
+      - name: Release veröffentlichen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/frame/kinetik.arm64 kinetik-steamframe.arm64
+          cp build/pc/kinetik.x86_64 kinetik-pc-linux.x86_64
+          gh release create "build-${GITHUB_RUN_NUMBER}" kinetik-steamframe.arm64 kinetik-pc-linux.x86_64 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automatischer Build von ${GITHUB_SHA::10}: $(git log -1 --format=%s)"

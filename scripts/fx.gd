@@ -22,6 +22,46 @@ static func glow_mat(color: Color, energy := 1.6, alpha := 1.0) -> StandardMater
 	return m
 
 
+static var _orb_shader: Shader = preload("res://shaders/orb.gdshader")
+static var _barrier_shader: Shader = preload("res://shaders/barrier.gdshader")
+
+
+static func orb_mat(color: Color, core := 0.35, rim := 2.2) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _orb_shader
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("core", core)
+	m.set_shader_parameter("rim_energy", rim)
+	return m
+
+
+static func barrier_mat(color: Color, size: Vector3) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _barrier_shader
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("half_size", size / 2.0)
+	return m
+
+
+## An expanding, fading ring, e.g. where a target was hit.
+static func shockwave(parent: Node, pos: Vector3, color: Color) -> void:
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.12
+	torus.outer_radius = 0.13
+	torus.rings = 24
+	torus.ring_segments = 6
+	var mat := glow_mat(color, 2.0, 0.6)
+	var ring := mesh(torus, mat)
+	ring.rotation_degrees = Vector3(90, 0, 0)
+	parent.add_child(ring)
+	ring.global_position = pos
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3.ONE * 1.7, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.22)
+	tw.chain().tween_callback(ring.queue_free)
+
+
 static func flat_mat(color: Color, alpha := 1.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(color, alpha)

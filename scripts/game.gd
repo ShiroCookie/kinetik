@@ -27,6 +27,11 @@ var hud: Label3D
 var big: Label3D
 var done := false
 var block_info := ""
+var paused := false
+## Plays chord tones of the current bar on hits, so hits fit the music.
+var pluck_sfx: AudioStreamPlayer
+var thud_sfx: AudioStreamPlayer
+var _pluck_step := 0
 
 var stats := {
 	"title": "",
@@ -66,8 +71,9 @@ func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info :
 	music = AudioStreamPlayer.new()
 	music.stream = load(map["audio"])
 	add_child(music)
-	hit_sfx = _sfx("res://sfx/hit.wav", -6.0)
-	bump_sfx = _sfx("res://sfx/bump.wav", 0.0)
+	pluck_sfx = _sfx("res://sfx/hit_pluck.wav", -9.0)
+	thud_sfx = _sfx("res://sfx/hit_thud.wav", -7.0)
+	bump_sfx = _sfx("res://sfx/bump.wav", -2.0)
 
 	var h: float = main.player_height
 	hud = Fx.label("", 56, Fx.TEXT, 0.0022)
@@ -87,10 +93,28 @@ func _sfx(path: String, db: float) -> AudioStreamPlayer:
 	return p
 
 
-func _process(delta: float) -> void:
+## Ends this block now (skip or quit); what was played still counts.
+func abort() -> void:
 	if done:
 		return
+	done = true
+	music.stop()
+	finished.emit(stats)
+
+
+## Freezes the block (music, targets, clock) until resumed.
+func set_paused(p: bool) -> void:
+	paused = p
+	music.stream_paused = p
+	for n in targets:
+		n.process_mode = Node.PROCESS_MODE_DISABLED if p else Node.PROCESS_MODE_INHERIT
+
+
+func _process(delta: float) -> void:
+	if done or paused:
+		return
 	_advance_clock(delta)
+	_beat_pulse()
 	if main.autotest and not main.idle_test:
 		_autoplay()
 	_spawn()
@@ -113,6 +137,30 @@ func _advance_clock(delta: float) -> void:
 		var audio_t := music.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
 		if absf(audio_t - song_time) > 0.03:
 			song_time = lerpf(song_time, audio_t, 0.5)
+
+
+## Lets the arena flash on every beat.
+func _beat_pulse() -> void:
+	var beat := 60.0 / float(map["bpm"])
+	var p := 0.0
+	if song_time >= 0.0 and song_time < length:
+		p = exp(-fposmod(song_time, beat) * 9.0)
+	main.set_pulse(p)
+
+
+func _play_hit_sound(rating: String) -> void:
+	var beat := 60.0 / float(map["bpm"])
+	var bar := int(floorf(maxf(song_time, 0.0) / (beat * 4.0)))
+	var chords: Array = map.get("chords", [])
+	if rating != "ok" and not chords.is_empty():
+		var chord: Array = chords[bar % chords.size()][1]
+		var note: int = int(chord[_pluck_step % chord.size()]) + 12
+		_pluck_step += 1
+		# The pluck sample is a C5 (MIDI 72).
+		pluck_sfx.pitch_scale = pow(2.0, (note - 72) / 12.0)
+		pluck_sfx.volume_db = -8.0 if rating == "perfect" else -12.0
+		pluck_sfx.play()
+	thud_sfx.play()
 
 
 func _spawn() -> void:
@@ -148,7 +196,8 @@ func _z_at(hit_time: float, hit_z: float) -> float:
 func _update_targets() -> void:
 	for target in targets.duplicate():
 		var base: Vector3 = target.get_meta("base")
-		target.position = Vector3(base.x, base.y, _z_at(target.hit_time, HIT_Z))
+		target.position = Vector3(base.x, base.y, _z_at(target.hit_time, HIT_Z)) \
+				+ target.approach_offset(target.hit_time - song_time)
 		if target.resolved:
 			continue
 		var hit := false
@@ -182,8 +231,9 @@ func _try_hit(target: Target, hand: Hand) -> bool:
 	var colors := {"perfect": target.color, "good": Fx.GOOD, "ok": Fx.MUTED}
 	Fx.popup(self, target.global_position, texts[rating], colors[rating])
 	Fx.burst(self, target.global_position, target.color, 32 if rating == "perfect" else 16)
+	Fx.shockwave(self, target.global_position, target.color)
 	hand.rumble(0.9 if rating == "perfect" else 0.5, 0.07)
-	hit_sfx.play()
+	_play_hit_sound(rating)
 	target.vanish()
 	return true
 
@@ -210,7 +260,7 @@ func _update_obstacles() -> void:
 				Fx.popup(self, head + Vector3(0, 0.1, -0.8), "AUTSCH", Fx.BAD)
 			else:
 				stats["dodges"] += 1
-				if o.type == "bar":
+				if o.type != "wall":
 					stats["squats"] += 1
 				stats["score"] += 150 * _multiplier()
 				Fx.popup(self, head + Vector3(0, 0.25, -1.0), "AUSGEWICHEN", Fx.GOOD)
@@ -261,10 +311,7 @@ func _autoplay() -> void:
 	var want_head := Vector3(0, h * 0.93, 0)
 	for o in obstacles:
 		if absf(o.hit_time - song_time) < 0.35:
-			if o.type == "bar":
-				want_head.y = o.bar_bottom - 0.2
-			else:
-				want_head.x = 0.3 if o.side == "L" else -0.3
+			want_head = o.safe_head(want_head)
 	head.position = want_head
 	for hand in main.hands.values():
 		hand.forced_velocity = Vector3.ZERO

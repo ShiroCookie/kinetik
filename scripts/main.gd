@@ -11,6 +11,8 @@ const WEEKDAYS := ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
 ## Pose actions to try, in order, if a controller delivers no tracking data.
 const POSES := ["grip", "aim", "default"]
 const GAZE_SECONDS := 1.5
+## GitHub repository whose releases the game updates itself from.
+const UPDATE_REPO := "ShiroCookie/kinetik"
 const MIN_REFRESH := 72.0
 const PREFERRED_REFRESH := 90.0
 
@@ -23,6 +25,15 @@ var origin: XROrigin3D
 var head: Node3D
 var hands := {}
 var controllers := {}
+var pause_menu: Node3D
+var update_button: PunchButton
+var update_label: Label3D
+var version := {"build": 0, "commit": "dev"}
+var _update_url := ""
+var _update_http: HTTPRequest
+var _floor_mat: ShaderMaterial
+var _pulse_mats: Array[StandardMaterial3D] = []
+var _tunnel: Array[Node3D] = []
 var diag_label: Label3D
 var _diag_text := ""
 var _pose_timer := 0.0
@@ -75,7 +86,10 @@ func _ready() -> void:
 	add_child(select_sfx)
 	_build_menu()
 	_build_results()
+	_build_pause_menu()
 	_show(menu)
+	_load_version()
+	_check_update()
 	if shot_dir != "":
 		desktop = false
 		(head as Camera3D).current = true
@@ -96,6 +110,9 @@ func _setup_xr() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	get_viewport().use_xr = true
 	xr_interface.session_begun.connect(_on_xr_session_begun)
+	# Headset taken off or system menu opened: pause the workout.
+	xr_interface.session_visible.connect(_pause)
+	xr_interface.session_stopping.connect(_pause)
 	print("Kinetik: OpenXR aktiv")
 
 
@@ -120,9 +137,18 @@ func _on_xr_session_begun() -> void:
 
 
 func _build_arena() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("04060d")
+	sky_mat.sky_horizon_color = Color("2b1850")
+	sky_mat.ground_horizon_color = Color("1a1030")
+	sky_mat.ground_bottom_color = Color("04060d")
+	sky_mat.sun_angle_max = 0.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("0b0f1a")
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("334155")
 	env.ambient_light_energy = 0.6
@@ -132,8 +158,9 @@ func _build_arena() -> void:
 	env.glow_intensity = 0.8
 	env.glow_bloom = 0.1
 	env.fog_enabled = true
-	env.fog_light_color = Color("0b0f1a")
-	env.fog_density = 0.035
+	env.fog_light_color = Color("140c28")
+	env.fog_density = 0.025
+	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -145,29 +172,81 @@ func _build_arena() -> void:
 
 	var floor_mesh := PlaneMesh.new()
 	floor_mesh.size = Vector2(80, 80)
-	var floor_mat := ShaderMaterial.new()
-	floor_mat.shader = load("res://shaders/grid.gdshader")
-	add_child(Fx.mesh(floor_mesh, floor_mat))
+	_floor_mat = ShaderMaterial.new()
+	_floor_mat.shader = load("res://shaders/grid.gdshader")
+	add_child(Fx.mesh(floor_mesh, _floor_mat))
 
-	# Play area marker and a lane towards the horizon.
+	# Play area marker and a lane towards the horizon with glowing edges.
 	var pad := CylinderMesh.new()
 	pad.top_radius = 0.9
 	pad.bottom_radius = 0.9
 	pad.height = 0.005
 	add_child(Fx.mesh(pad, Fx.flat_mat(Color("1e293b"), 0.8), Vector3(0, 0.003, 0)))
 	var lane := BoxMesh.new()
-	lane.size = Vector3(1.0, 0.004, 30)
-	add_child(Fx.mesh(lane, Fx.flat_mat(Fx.LEFT, 0.06), Vector3(0, 0.004, -16)))
+	lane.size = Vector3(1.4, 0.004, 40)
+	add_child(Fx.mesh(lane, Fx.flat_mat(Fx.LEFT, 0.05), Vector3(0, 0.004, -21)))
+	var edge_mat := _pulse_mat(Fx.LEFT)
+	for x in [-0.72, 0.72]:
+		var strip := BoxMesh.new()
+		strip.size = Vector3(0.025, 0.01, 40)
+		add_child(Fx.mesh(strip, edge_mat, Vector3(x, 0.006, -21)))
+
+	# Neon tunnel: octagonal rings around the lane, slowly turning.
+	var colors := [Fx.LEFT, Color("a78bfa"), Fx.RIGHT]
+	for i in 7:
+		var torus := TorusMesh.new()
+		torus.inner_radius = 4.3
+		torus.outer_radius = 4.45
+		torus.rings = 8
+		torus.ring_segments = 4
+		var ring := Fx.mesh(torus, _pulse_mat(colors[i % colors.size()]), Vector3(0, 2.2, -10.0 - i * 6.0))
+		ring.rotation_degrees = Vector3(90, 0, 22.5 * i)
+		add_child(ring)
+		_tunnel.append(ring)
 
 	# Glowing pillars far away give a sense of scale.
-	for i in 10:
-		var x := -14.0 + i * 3.1
-		if absf(x) < 3.0:
+	var pillar_mats := [_pulse_mat(Fx.LEFT), _pulse_mat(Color("a78bfa"))]
+	for i in 12:
+		var x := -17.0 + i * 3.1
+		if absf(x) < 5.0:
 			continue
 		var pillar := BoxMesh.new()
 		pillar.size = Vector3(0.25, 6 + (i % 3) * 3, 0.25)
-		var c := Fx.LEFT if i % 2 == 0 else Color("a78bfa")
-		add_child(Fx.mesh(pillar, Fx.glow_mat(c, 1.5), Vector3(x, pillar.size.y / 2, -22 - (i % 4) * 3)))
+		add_child(Fx.mesh(pillar, pillar_mats[i % 2], Vector3(x, pillar.size.y / 2, -22 - (i % 4) * 3)))
+
+	# Stars: one multimesh, one draw call.
+	var star := SphereMesh.new()
+	star.radius = 0.08
+	star.height = 0.16
+	star.radial_segments = 4
+	star.rings = 2
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = star
+	mm.instance_count = 350
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in mm.instance_count:
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.08, 1.0), rng.randf_range(-1, 1)).normalized()
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * rng.randf_range(0.5, 1.6)), dir * 70.0))
+	var stars := MultiMeshInstance3D.new()
+	stars.multimesh = mm
+	stars.material_override = Fx.flat_mat(Color("c7d2fe"))
+	stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(stars)
+
+
+func _pulse_mat(color: Color) -> StandardMaterial3D:
+	var m := Fx.glow_mat(color, 1.2)
+	_pulse_mats.append(m)
+	return m
+
+
+## Called by the game every frame: 1 right on a beat, fading to 0.
+func set_pulse(p: float) -> void:
+	_floor_mat.set_shader_parameter("pulse", p)
+	for m in _pulse_mats:
+		m.emission_energy_multiplier = 1.0 + p * 2.2
 
 
 func _build_player() -> void:
@@ -241,6 +320,17 @@ func _build_menu() -> void:
 	diag_label = Fx.label("", 34, Fx.MUTED, 0.0016)
 	diag_label.position = Vector3(0, h * 0.32, -1.6)
 	menu.add_child(diag_label)
+
+	update_button = PunchButton.new()
+	update_button.setup("Update\ninstallieren", Fx.WARN)
+	update_button.position = Vector3(0.85, h * 0.76, -0.75)
+	update_button.pressed.connect(_start_update)
+	update_button.visible = false
+	menu.add_child(update_button)
+	buttons.append(update_button)
+	update_label = Fx.label("", 36, Fx.MUTED, 0.0016)
+	update_label.position = Vector3(0, h * 0.26, -1.6)
+	menu.add_child(update_label)
 
 	stats_panel = Node3D.new()
 	stats_panel.position = Vector3(-1.5, h * 0.62, -1.3)
@@ -331,6 +421,61 @@ func _build_results() -> void:
 func _show(node: Node3D) -> void:
 	menu.visible = node == menu
 	results.visible = node == results
+	pause_menu.visible = node == pause_menu
+
+
+func _build_pause_menu() -> void:
+	pause_menu = Node3D.new()
+	add_child(pause_menu)
+	var h := player_height
+	var title := Fx.label("PAUSE", 160, Fx.TEXT, 0.003)
+	title.position = Vector3(0, h * 1.2, -2.6)
+	pause_menu.add_child(title)
+	var items := [
+		["Weiter", Fx.GOOD, _resume],
+		["Block\nüberspringen", Fx.LEFT, _skip_block],
+		["Beenden", Fx.BAD, _end_session_early],
+	]
+	for i in items.size():
+		var b := PunchButton.new()
+		b.setup(items[i][0], items[i][1])
+		b.position = Vector3(-0.42 + i * 0.42, h * 0.8, -0.6)
+		b.pressed.connect(items[i][2])
+		pause_menu.add_child(b)
+		buttons.append(b)
+
+
+func _pause() -> void:
+	if game == null or game.paused or game.done:
+		return
+	game.set_paused(true)
+	select_sfx.play()
+	_show(pause_menu)
+
+
+func _resume() -> void:
+	if game == null:
+		return
+	_show(null)
+	game.set_paused(false)
+
+
+func _skip_block() -> void:
+	if game == null:
+		return
+	_show(null)
+	game.set_paused(false)
+	game.abort()
+
+
+## Ends the whole session now; what was played so far still counts.
+func _end_session_early() -> void:
+	if game == null:
+		return
+	_show(null)
+	game.set_paused(false)
+	session["index"] = session["blocks"].size()
+	game.abort()
 
 
 func _calibrate() -> void:
@@ -440,7 +585,12 @@ func _finish_session() -> void:
 	var t: Dictionary = session["totals"]
 	var kind: String = session["kind"]
 	var best_before := store.best_score(kind)
-	store.add_session(kind, t)
+	# Very short aborted sessions are not worth a statistics entry.
+	if float(t.get("seconds", 0.0)) >= 30.0:
+		store.add_session(kind, t)
+	if t.is_empty():
+		_back_to_menu()
+		return
 	var hits: int = t["perfect"] + t["good"] + t["ok"]
 	var quote := 100.0 * hits / maxf(1.0, t["punches"])
 	var record := "  NEUER REKORD!" if t["score"] > best_before else ""
@@ -461,7 +611,19 @@ func _finish_session() -> void:
 	_show(results)
 
 
+var _pause_tested := false
+
+
 func _process(delta: float) -> void:
+	# Autotest: pause during block 2, then skip the rest of it.
+	if autotest and shot_dir == "" and game and session.get("index", 0) == 1:
+		if not _pause_tested and game.song_time > 5.0:
+			_pause_tested = true
+			_pause()
+			print("TEST pause ok=", game.paused, " menu=", pause_menu.visible)
+		elif game.paused:
+			_skip_block()
+			print("TEST skip")
 	if menu.visible:
 		fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	if shot_dir != "":
@@ -470,13 +632,21 @@ func _process(delta: float) -> void:
 		_desktop_controls(delta)
 	elif not autotest:
 		_check_controller_poses(delta)
-		if game == null:
+		if game == null or game.paused:
 			_gaze_select(delta)
 		if menu.visible:
 			_update_diagnostics()
-	if game == null:
+	if game == null or game.paused:
 		for b in buttons:
 			b.check(hands.values(), desktop)
+	if game == null:
+		set_pulse(0.0)
+	for i in _tunnel.size():
+		_tunnel[i].rotate_object_local(Vector3.UP, delta * (0.08 if i % 2 == 0 else -0.08))
+	if _update_http and _update_http.get_http_client_status() == HTTPClient.STATUS_BODY:
+		var total := _update_http.get_body_size()
+		if total > 0:
+			update_label.text = "Lade Update … %d %%" % (100 * _update_http.get_downloaded_bytes() / total)
 
 
 func _any_hand_tracked() -> bool:
@@ -503,7 +673,13 @@ func _check_controller_poses(delta: float) -> void:
 
 ## Trigger (or A/X) while pointing at a ring selects it, as an alternative to punching.
 func _on_controller_button(side: String, action: String) -> void:
-	if game != null or not action in ["trigger_click", "ax_button", "select_button"]:
+	if action in ["menu_button", "by_button"]:
+		if game and not game.paused:
+			_pause()
+		elif game and game.paused:
+			_resume()
+		return
+	if (game != null and not game.paused) or not action in ["trigger_click", "ax_button", "select_button"]:
 		return
 	var c: XRController3D = controllers[side]
 	var b := _button_on_ray(c.global_position, -c.global_transform.basis.z)
@@ -573,10 +749,11 @@ func _update_diagnostics() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and game:
-		game.queue_free()
-		game = null
-		_back_to_menu()
+	if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_P] and game:
+		if game.paused:
+			_resume()
+		else:
+			_pause()
 	if not desktop:
 		return
 	if event is InputEventMouseButton and event.pressed:
@@ -616,12 +793,33 @@ func _shots() -> void:
 	var steps := [
 		["menu", "", "", 0.0],
 		["rhythmus", "neon_puls", "rhythmus", 22.15],
-		["ausweichen", "tiefgang", "ausweichen", 15.9],
+		["ausweichen", "tiefgang", "ausweichen", -1.0],
+		["ziele", "gallery", "", 0.0],
 	]
 	if _shot_step >= steps.size():
 		get_tree().quit()
 		return
 	var step: Array = steps[_shot_step]
+	if step[1] == "gallery":
+		if _gallery == null:
+			_frames = 0
+			_show(null)
+			head.position = Vector3(0, player_height * 0.93, 0)
+			head.rotation_degrees.x = -8.0
+			_gallery = Node3D.new()
+			add_child(_gallery)
+			var kinds := [["L", "jab"], ["R", "jab"], ["L", "hook"], ["R", "hook"], ["L", "upper"], ["R", "upper"]]
+			for i in kinds.size():
+				var t := Target.new()
+				t.setup(kinds[i][0], kinds[i][1], 0.0)
+				t.position = Vector3([-1.15, -0.8, -0.2, 0.2, 0.75, 1.15][i], player_height * 0.85, -1.6)
+				_gallery.add_child(t)
+				var l := Fx.label({"jab": "gerade", "hook": "Haken", "upper": "Aufwärts"}[kinds[i][1]], 40, Fx.TEXT, 0.0012)
+				l.position = t.position + Vector3(0, 0.22, 0)
+				_gallery.add_child(l)
+		elif _frames == 10:
+			_save_shot(step[0])
+		return
 	if step[1] == "":
 		# Step back a little so the whole menu fits the flat screenshot.
 		head.position = Vector3(0.25, player_height * 0.93, 1.0)
@@ -635,7 +833,14 @@ func _shots() -> void:
 		_show(null)
 		game.start(self, track, step[2], 3)
 		return
-	if game.song_time >= step[3] and not _shooting:
+	var when: float = step[3]
+	if when < 0.0:
+		# Just before the first tilted barrier reaches the player.
+		for e in game.events:
+			if e["type"] == "slant":
+				when = float(e["t"]) - 0.45
+				break
+	if game.song_time >= when and not _shooting:
 		_save_shot(step[0])
 
 
@@ -651,6 +856,7 @@ func _seed_demo_stats() -> void:
 
 
 var _shooting := false
+var _gallery: Node3D
 
 
 func _save_shot(name: String) -> void:
@@ -664,3 +870,83 @@ func _save_shot(name: String) -> void:
 		game.queue_free()
 		game = null
 	_shooting = false
+
+
+# ---------------------------------------------------------------- updates
+
+func _load_version() -> void:
+	if FileAccess.file_exists("res://version.json"):
+		var v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
+		if v is Dictionary:
+			version = v
+	update_label.text = "Build %s (%s)" % [version["build"], version["commit"]] if int(version["build"]) > 0 else "Entwicklerversion"
+
+
+func _update_asset_name() -> String:
+	return "kinetik-steamframe.arm64" if OS.has_feature("arm64") else "kinetik-pc-linux.x86_64"
+
+
+## Asks GitHub for the newest release. Only exported builds update themselves.
+func _check_update() -> void:
+	if autotest or OS.has_feature("editor") or int(version["build"]) == 0:
+		return
+	var http := HTTPRequest.new()
+	add_child(http)
+	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray):
+		http.queue_free()
+		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+			update_label.text += " · Update-Prüfung nicht möglich (%d)" % code
+			print("Kinetik: Update-Prüfung nicht möglich (%d / %d)" % [result, code])
+			return
+		var rel: Variant = JSON.parse_string(body.get_string_from_utf8())
+		if not rel is Dictionary:
+			return
+		var latest := int(String(rel.get("tag_name", "")).trim_prefix("build-"))
+		if latest <= int(version["build"]):
+			update_label.text += " · aktuell"
+			print("Kinetik: Build %d ist aktuell" % int(version["build"]))
+			return
+		for asset in rel.get("assets", []):
+			if asset.get("name", "") == _update_asset_name():
+				_update_url = asset["browser_download_url"]
+				update_button.visible = true
+				update_label.text += " · Update auf Build %d verfügbar" % latest
+				print("Kinetik: Update auf Build %d verfügbar" % latest)
+				if OS.get_environment("KINETIK_UPDATE_AUTO") == "1":
+					_start_update())
+	# KINETIK_UPDATE_API lets tests point the updater at a local server.
+	var api := OS.get_environment("KINETIK_UPDATE_API")
+	if api == "":
+		api = "https://api.github.com"
+	http.request("%s/repos/%s/releases/latest" % [api, UPDATE_REPO],
+		["User-Agent: kinetik-game", "Accept: application/vnd.github+json"])
+
+
+## Downloads the new build next to the running one, swaps it in and restarts.
+func _start_update() -> void:
+	if _update_url == "" or _update_http:
+		return
+	var exe := OS.get_executable_path()
+	var tmp := exe + ".download"
+	_update_http = HTTPRequest.new()
+	_update_http.download_file = tmp
+	add_child(_update_http)
+	update_label.text = "Lade Update …"
+	_update_http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray):
+		_update_http.queue_free()
+		_update_http = null
+		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+			update_label.text = "Update fehlgeschlagen (%d / %d)" % [result, code]
+			DirAccess.remove_absolute(tmp)
+			return
+		OS.execute("chmod", ["+x", tmp])
+		# Linux allows replacing a running executable by renaming over it.
+		if DirAccess.rename_absolute(tmp, exe) != OK:
+			update_label.text = "Update geladen, aber %s ist nicht beschreibbar" % exe.get_base_dir()
+			return
+		update_label.text = "Update installiert, starte neu …"
+		print("Kinetik: Update installiert, starte neu")
+		# Wait briefly so this process has released its VR session first.
+		OS.create_process("/bin/sh", PackedStringArray(["-c", "sleep 2; exec \"$0\" \"$@\"", exe]) + OS.get_cmdline_args())
+		get_tree().quit())
+	_update_http.request(_update_url, ["User-Agent: kinetik-game"])

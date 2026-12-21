@@ -1664,11 +1664,11 @@ binding_path = "/user/hand/right/input/grip/pose"
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_3k6la"]
 action = SubResource("OpenXRAction_iphn4")
-binding_path = "/user/hand/left/input/system/click"
+binding_path = "/user/hand/left/input/view/click"
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_i8esw"]
 action = SubResource("OpenXRAction_iphn4")
-binding_path = "/user/hand/right/input/system/click"
+binding_path = "/user/hand/right/input/menu/click"
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_um1hv"]
 action = SubResource("OpenXRAction_wdehm")

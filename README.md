@@ -4,12 +4,13 @@ Ein Open-Source-VR-Fitnessspiel für PC-VR und die Steam Frame, gebaut mit
 [Godot 4.6](https://godotengine.org) und OpenXR.
 
 Du schlägst im Takt der Musik auf Ziele, duckst dich unter Balken durch und
-weichst Wänden aus. Musik, Beat-Maps und Soundeffekte erzeugt ein Skript im
+weichst Wänden und schrägen Barrieren aus. Musik, Beat-Maps und Soundeffekte erzeugt ein Skript im
 Projekt selbst, es gibt also keine Lizenzprobleme.
 
 ![Menü mit Statistik (Beispieldaten)](docs/menu.png)
 ![Rhythmus-Modus](docs/rhythmus.png)
 ![Ausweich-Modus](docs/ausweichen.png)
+![Zielarten](docs/ziele.png)
 
 *Die Screenshots stammen aus dem Desktop-Modus ohne Headset.*
 
@@ -29,7 +30,10 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
   - Rekorde je Trainingsart
   - Alles wird lokal gespeichert.
 - **Treffer-Bewertung** nach Hand, Richtung und Tempo (PERFEKT, GUT, OK). Dazu gibt es Haptik, Funken, Combo und Multiplikator.
-- **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei.
+- **Ziele als Kugeln:** Eine schlichte Kugel ist ein gerader Schlag. Ist die Kugel halb hell, halb dunkel, schlägst du auf die helle Hälfte: seitlich ein Haken, unten ein Aufwärtshaken. Kleine Kugeln zeigen den Weg der Faust, und das Ziel schwingt aus dieser Richtung ein.
+- **Trefferklang passend zur Musik:** Jeder Treffer spielt einen Ton aus dem gerade laufenden Akkord.
+- **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken.
+- **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Beenden.
 - **Bedienung:** Menü-Buttons werden per Schlag ausgelöst. Die Höhe lässt sich auf die Körpergröße kalibrieren.
 - **Performance:**
   - Das Spiel fordert mindestens 72 Hz an, bevorzugt 90 Hz.
@@ -53,6 +57,14 @@ Lauf → Artifacts**:
 | `kinetik-pc-linux` | PC-VR unter Linux |
 | `kinetik-steamframe-arm64` | nativ auf der Steam Frame |
 
+Jeder erfolgreiche Build auf `main` erscheint außerdem unter **Releases**.
+
+### Automatisches Update
+Das Spiel fragt beim Start GitHub nach dem neuesten Release. Gibt es einen neueren
+Build, erscheint im Menü ein Update-Button. Er lädt die Datei, ersetzt das Programm
+und startet es neu. Dafür muss das Repository öffentlich sein und der Ordner des
+Spiels beschreibbar. Gesendet wird nur die Anfrage selbst, keine Spieldaten.
+
 ## Starten
 
 ### Mit Headset am PC (SteamVR)
@@ -66,7 +78,7 @@ Lauf → Artifacts**:
 | Linke / rechte Maustaste | Schlag links / rechts |
 | C | ducken |
 | A / D | nach links / rechts lehnen |
-| Esc | zurück ins Menü |
+| Esc oder P | Pause |
 
 ### Steam Frame nativ
 Exportiere das Preset **„Steam Frame (Linux arm64)“** (Projekt → Exportieren) und
@@ -81,10 +93,11 @@ scripts/main.gd         VR-Setup, Arena, Menü, Auswertung, Desktop-Steuerung
 scripts/game.gd         Ein laufender Block: Spawning, Treffer, Ausweichen, HUD
 scripts/map_gen.gd      Erzeugt Beat-Maps je Modus und Intensität
 scripts/stats_store.gd  Statistik: Sitzungen, Serie, Wochenziel, 7-Tage-Verlauf
-scripts/target.gd       Schlagziel (Punkt = gerade, Pfeil = Haken/Aufwärtshaken)
-scripts/obstacle.gd     Balken und Wände
+scripts/target.gd       Schlagkugel (helle Hälfte = Schlagrichtung)
+scripts/obstacle.gd     Balken, schräge Barrieren und Wände
 scripts/hand.gd         Handschuh mit Geschwindigkeit und Haptik
 scripts/punch_button.gd Menü-Button zum Draufschlagen
+shaders/                Kugeln, Barrieren und Bodenraster
 tools/make_music.py     Erzeugt Musik (OGG) und Soundeffekte
 music/tracks.json       Track-Liste mit BPM und Energie je Abschnitt
 ```

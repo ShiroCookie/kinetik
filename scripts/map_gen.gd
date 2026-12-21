@@ -91,10 +91,14 @@ static func _punch_bar(events: Array, t0: float, beat: float, energy: int, inten
 
 static func _dodge_bar(events: Array, t0: float, beat: float, energy: int, intensity: int, wall_side: String, i: int, rng: RandomNumberGenerator) -> String:
 	# Every bar starts with an obstacle; the rest of the bar has punches.
-	var use_wall := rng.randf() < 0.4
+	var roll := rng.randf()
+	var use_wall := roll < 0.35
 	if use_wall:
 		events.append({"t": t0, "type": "wall", "side": wall_side})
 		wall_side = "R" if wall_side == "L" else "L"
+	elif intensity >= 2 and roll < 0.65:
+		# Tilted barrier: squat and move to the high side.
+		events.append({"t": t0, "type": "slant", "side": "L" if rng.randf() < 0.5 else "R"})
 	else:
 		events.append({"t": t0, "type": "bar"})
 	if intensity == 1 and i % 2 == 1:

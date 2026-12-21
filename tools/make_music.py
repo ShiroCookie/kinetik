@@ -193,11 +193,21 @@ TRACKS = [
 def make_sfx():
     rng = np.random.default_rng(7)
     os.makedirs(os.path.join(ROOT, "sfx"), exist_ok=True)
+    # Musical hit: a soft mallet pluck on C5 (MIDI 72). The game repitches it
+    # to a chord tone of the current bar.
+    n = int(0.35 * SR)
+    t = np.arange(n) / SR
+    f = note_freq(72)
+    pluck = (np.sin(2 * np.pi * f * t) + 0.35 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 18)
+             + 0.12 * np.sin(2 * np.pi * 3.01 * f * t) * np.exp(-t * 30))
+    pluck *= np.exp(-t * 9) * np.minimum(1, t / 0.002)
+    write_wav(os.path.join(ROOT, "sfx", "hit_pluck.wav"), pluck * 0.6)
+    # Body of the hit: a short, round low thump (no harsh noise).
     n = int(0.12 * SR)
     t = np.arange(n) / SR
-    hit = (rng.uniform(-1, 1, n) * np.exp(-t * 60) * 0.6
-           + np.sin(2 * np.pi * (900 - 2500 * t) * t) * np.exp(-t * 35) * 0.5)
-    write_wav(os.path.join(ROOT, "sfx", "hit.wav"), hit * 0.8)
+    thud = np.sin(2 * np.pi * np.cumsum(90 + 140 * np.exp(-t * 60)) / SR) * np.exp(-t * 32)
+    thud += rng.uniform(-1, 1, n) * np.exp(-t * 120) * 0.08
+    write_wav(os.path.join(ROOT, "sfx", "hit_thud.wav"), thud * 0.7)
     n = int(0.3 * SR)
     t = np.arange(n) / SR
     bump = np.sin(2 * np.pi * (120 - 150 * t) * t) * np.exp(-t * 10) + rng.uniform(-1, 1, n) * np.exp(-t * 25) * 0.3
@@ -242,6 +252,7 @@ def main():
             "length": round(length, 3),
             "audio": "res://music/" + os.path.basename(path),
             "sections": [{"bars": s["bars"], "energy": s["energy"]} for s in tr["sections"]],
+            "chords": PROGRESSIONS[tr["key"]],
         })
         print("%-13s %3d BPM  %5.1f s" % (tr["title"], tr["bpm"], length))
     with open(os.path.join(out, "tracks.json"), "w") as f:

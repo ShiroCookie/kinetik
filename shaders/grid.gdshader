@@ -6,6 +6,8 @@ uniform vec4 line_color : source_color = vec4(0.22, 0.74, 0.97, 1.0);
 uniform float spacing = 1.0;
 uniform float line_width = 0.025;
 uniform float fade = 0.07;
+// 0..1, set every frame from the music: lines flash on each beat.
+uniform float pulse = 0.0;
 
 varying vec3 world_pos;
 
@@ -20,5 +22,5 @@ void fragment() {
 	float lz = 1.0 - smoothstep(line_width - fw.y, line_width + fw.y, cell.y);
 	float line = max(lx, lz);
 	float f = exp(-length(world_pos.xz) * fade);
-	ALBEDO = mix(base_color.rgb, line_color.rgb, line * f * 0.7);
+	ALBEDO = mix(base_color.rgb, line_color.rgb * (1.0 + pulse * 1.2), line * f * (0.6 + pulse * 0.4));
 }
