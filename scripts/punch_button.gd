@@ -8,6 +8,7 @@ var text := ""
 var color := Fx.LEFT
 var _cooldown := 0.0
 var _ring: MeshInstance3D
+var _label: Label3D
 ## Short text shown inside the orb, e.g. the minutes.
 var symbol := ""
 
@@ -38,9 +39,13 @@ func _ready() -> void:
 		var s := Fx.label(symbol, 72, Color.WHITE, 0.0013)
 		s.position = Vector3(0, 0, 0.1)
 		add_child(s)
-	var l := Fx.label(text, 44, Fx.TEXT, 0.0016)
-	l.position = Vector3(0, -0.26, 0)
-	add_child(l)
+	_label = Fx.label(text, 44, Fx.TEXT, 0.0016)
+	_label.position = Vector3(0, -0.26, 0)
+	add_child(_label)
+
+
+func set_text(t: String) -> void:
+	_label.text = t
 
 
 func check(hands: Array, desktop: bool) -> void:

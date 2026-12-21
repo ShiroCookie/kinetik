@@ -31,11 +31,12 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
   - Rekorde je Trainingsart
   - Alles wird lokal gespeichert.
 - **Treffer-Bewertung** nach Hand, Richtung und Tempo (PERFEKT, GUT, OK). Dazu gibt es Haptik, Funken, Combo und Multiplikator.
-- **Ziele als Kugeln:** Eine schlichte Kugel ist ein gerader Schlag. Ist die Kugel halb hell, halb dunkel, schlägst du auf die helle Hälfte: seitlich ein Haken, unten ein Aufwärtshaken. Kleine Kugeln zeigen den Weg der Faust, und das Ziel schwingt aus dieser Richtung ein.
+- **Ziele als Kugeln:** Eine schlichte Kugel ist ein gerader Schlag. Ist die Kugel halb hell, halb dunkel, schlägst du auf die helle Hälfte: seitlich ein Haken, unten ein Aufwärtshaken. Die helle Hälfte ist zu dir geneigt, und diese Ziele werden kurz vor dem Treffer langsamer. Kleine Kugeln zeigen den Weg der Faust, und das Ziel schwingt aus dieser Richtung ein.
 - **Trefferklang passend zur Musik:** Jeder Treffer spielt einen Ton aus dem gerade laufenden Akkord.
 - **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken.
 - **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
-- **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Beenden.
+- **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden.
+- **Beenden:** Im Menü gibt es „Spiel beenden“. Zur Sicherheit musst du zweimal schlagen.
 - **Bedienung:** Menü-Buttons werden per Schlag ausgelöst. Die Höhe lässt sich auf die Körpergröße kalibrieren.
 - **Performance:**
   - Das Spiel fordert mindestens 72 Hz an, bevorzugt 90 Hz.

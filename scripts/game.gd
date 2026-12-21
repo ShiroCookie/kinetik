@@ -201,7 +201,7 @@ func _z_at(hit_time: float, hit_z: float) -> float:
 func _update_targets() -> void:
 	for target in targets.duplicate():
 		var base: Vector3 = target.get_meta("base")
-		target.position = Vector3(base.x, base.y, _z_at(target.hit_time, HIT_Z)) \
+		target.position = Vector3(base.x, base.y, _z_at(song_time + target.flight_time(target.hit_time - song_time), HIT_Z)) \
 				+ target.approach_offset(target.hit_time - song_time)
 		if target.resolved:
 			continue
@@ -217,7 +217,7 @@ func _update_targets() -> void:
 
 
 func _try_hit(target: Target, hand: Hand) -> bool:
-	if hand.global_position.distance_to(target.global_position) > 0.22:
+	if hand.global_position.distance_to(target.global_position) > target.reach():
 		return false
 	var spd := hand.speed()
 	if spd < 1.0 and not main.desktop:

@@ -27,6 +27,8 @@ var hands := {}
 var controllers := {}
 var pause_menu: Node3D
 var update_button: PunchButton
+var quit_button: PunchButton
+var _quit_until := 0
 var update_label: Label3D
 var version := {"build": 0, "commit": "dev"}
 var _update_url := ""
@@ -201,9 +203,10 @@ func _build_menu() -> void:
 		var kind := "Workout %d" % WORKOUT_MINUTES[i]
 		_menu_button("Workout\n%d Min" % WORKOUT_MINUTES[i], Fx.RIGHT, Vector3(xs[i], h * 0.86, -0.6),
 			func(): _start_session(kind), str(WORKOUT_MINUTES[i]))
-	_menu_button("Rhythmus\nfrei", Fx.LEFT, Vector3(xs[0], h * 0.56, -0.6), func(): _start_session("Rhythmus"))
-	_menu_button("Ausweichen\nfrei", Fx.LEFT, Vector3(xs[1], h * 0.56, -0.6), func(): _start_session("Ausweichen"))
-	_menu_button("Höhe\nkalibrieren", Fx.GOOD, Vector3(xs[2], h * 0.56, -0.6), _calibrate)
+	_menu_button("Rhythmus\nfrei", Fx.LEFT, Vector3(-0.63, h * 0.56, -0.6), func(): _start_session("Rhythmus"))
+	_menu_button("Ausweichen\nfrei", Fx.LEFT, Vector3(-0.21, h * 0.56, -0.6), func(): _start_session("Ausweichen"))
+	_menu_button("Höhe\nkalibrieren", Fx.GOOD, Vector3(0.21, h * 0.56, -0.6), _calibrate)
+	quit_button = _menu_button("Spiel\nbeenden", Fx.BAD, Vector3(0.63, h * 0.56, -0.6), _quit_pressed)
 
 	height_label = Fx.label("", 48, Fx.TEXT, 0.0022)
 	height_label.position = Vector3(0, h * 1.12, -3.0)
@@ -224,7 +227,7 @@ func _build_menu() -> void:
 
 	update_button = PunchButton.new()
 	update_button.setup("Update\ninstallieren", Fx.WARN)
-	update_button.position = Vector3(0.86, h * 0.71, -0.5)
+	update_button.position = Vector3(0.84, h * 0.86, -0.6)
 	update_button.pressed.connect(_start_update)
 	update_button.visible = false
 	menu.add_child(update_button)
@@ -247,7 +250,7 @@ func _board_text(board: Node3D, y: float) -> Label3D:
 	return l
 
 
-func _menu_button(text: String, color: Color, pos: Vector3, action: Callable, symbol := "") -> void:
+func _menu_button(text: String, color: Color, pos: Vector3, action: Callable, symbol := "") -> PunchButton:
 	var b := PunchButton.new()
 	b.symbol = symbol
 	b.setup(text, color)
@@ -255,6 +258,19 @@ func _menu_button(text: String, color: Color, pos: Vector3, action: Callable, sy
 	b.pressed.connect(action)
 	menu.add_child(b)
 	buttons.append(b)
+	return b
+
+
+## Asks once more, so a stray punch does not close the game.
+func _quit_pressed() -> void:
+	select_sfx.play()
+	if Time.get_ticks_msec() < _quit_until:
+		print("Kinetik: beendet")
+		get_tree().quit()
+		return
+	_quit_until = Time.get_ticks_msec() + 4000
+	quit_button.set_text("Sicher?\nNochmal schlagen")
+	get_tree().create_timer(4.0).timeout.connect(func(): quit_button.set_text("Spiel\nbeenden"))
 
 
 ## Rebuilds the statistics board: streak, weekly goal and the last 7 days.
@@ -351,7 +367,7 @@ func _build_pause_menu() -> void:
 	var items := [
 		["Weiter", Fx.GOOD, _resume],
 		["Block\nüberspringen", Fx.LEFT, _skip_block],
-		["Beenden", Fx.BAD, _end_session_early],
+		["Training\nbeenden", Fx.BAD, _end_session_early],
 	]
 	for i in items.size():
 		var b := PunchButton.new()
@@ -522,7 +538,9 @@ func _finish_session() -> void:
 		kind, session["blocks"].size(), t["seconds"] / 60.0, store.streak(), store.week_minutes(), store.sessions.size()])
 	if autotest and shot_dir == "":
 		if _autotest_queue.is_empty():
-			get_tree().quit()
+			# Quits through the menu button: first press asks, second one closes.
+			_quit_pressed()
+			_quit_pressed()
 		else:
 			_start_session(_autotest_queue.pop_front())
 		return

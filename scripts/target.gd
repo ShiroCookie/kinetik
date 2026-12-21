@@ -16,6 +16,8 @@ var _trail: Array[MeshInstance3D] = []
 var _phase := 0.0
 
 const RADIUS := 0.12
+## Share of the strike direction that points at the player (0.85 = 40 degrees).
+const TILT := 0.85
 const TRAIL_COUNT := 3
 const TRAIL_LENGTH := 0.3
 
@@ -35,7 +37,7 @@ func _ready() -> void:
 	sphere.rings = 12
 	var mat := Fx.orb_mat(color)
 	if is_directional():
-		mat.set_shader_parameter("strike_dir", strike_side())
+		mat.set_shader_parameter("strike_dir", strike_dir())
 	_body = Fx.mesh(sphere, mat)
 	add_child(_body)
 	add_child(Fx.halo(color, RADIUS * 4.6, 0.55))
@@ -70,7 +72,7 @@ func _process(delta: float) -> void:
 	for i in _trail.size():
 		# 0 = far out and small, 1 = touching the orb and full size.
 		var p := fmod(_phase + float(i) / TRAIL_COUNT, 1.0)
-		_trail[i].position = strike_side() * (RADIUS + 0.03 + TRAIL_LENGTH * (1.0 - p))
+		_trail[i].position = strike_dir() * (RADIUS + 0.03 + TRAIL_LENGTH * (1.0 - p))
 		_trail[i].scale = Vector3.ONE * lerpf(0.25, 1.0, p)
 
 
@@ -83,8 +85,28 @@ func is_directional() -> bool:
 func approach_offset(remaining: float) -> Vector3:
 	if not is_directional():
 		return Vector3.ZERO
-	var reach := 0.9 if kind == "hook" else 0.6
-	return strike_side() * reach * smoothstep(0.35, 1.4, remaining)
+	var width := 0.9 if kind == "hook" else 0.6
+	return strike_side() * width * smoothstep(0.35, 1.4, remaining)
+
+
+## Centre of the bright half: the side to hit, turned towards the player so it
+## is easy to see and to reach.
+func strike_dir() -> Vector3:
+	return (strike_side() + Vector3.BACK * TILT).normalized()
+
+
+## Distance to the hit point in seconds of flight. Hooks and uppercuts slow
+## down around the hit moment, because the fist crosses their path instead of
+## meeting them head-on. They still arrive exactly on the beat.
+func flight_time(remaining: float) -> float:
+	if not is_directional():
+		return remaining
+	return remaining - 0.13 * tanh(remaining / 0.2)
+
+
+## How close a fist has to get to count as a hit.
+func reach() -> float:
+	return 0.27 if is_directional() else 0.22
 
 
 ## Side of the orb (seen from the player) the punch should come from.
