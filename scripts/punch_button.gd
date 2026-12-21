@@ -8,6 +8,8 @@ var text := ""
 var color := Fx.LEFT
 var _cooldown := 0.0
 var _ring: MeshInstance3D
+## Short text shown inside the orb, e.g. the minutes.
+var symbol := ""
 
 
 func setup(p_text: String, p_color: Color) -> void:
@@ -17,18 +19,25 @@ func setup(p_text: String, p_color: Color) -> void:
 
 func _ready() -> void:
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.12
-	torus.outer_radius = 0.16
+	torus.inner_radius = 0.128
+	torus.outer_radius = 0.146
+	torus.rings = 48
+	torus.ring_segments = 10
 	_ring = Fx.mesh(torus, Fx.glow_mat(color, 1.8))
 	_ring.rotation_degrees = Vector3(90, 0, 0)
 	add_child(_ring)
-	var disc_mesh := CylinderMesh.new()
-	disc_mesh.top_radius = 0.125
-	disc_mesh.bottom_radius = 0.125
-	disc_mesh.height = 0.01
-	var disc := Fx.mesh(disc_mesh, Fx.flat_mat(color.darkened(0.65), 0.7))
-	disc.rotation_degrees = Vector3(90, 0, 0)
-	add_child(disc)
+	# An orb in the ring, like the targets: the menu teaches the game's language.
+	var orb := SphereMesh.new()
+	orb.radius = 0.095
+	orb.height = 0.19
+	orb.radial_segments = 28
+	orb.rings = 14
+	add_child(Fx.mesh(orb, Fx.orb_mat(color, 0.22, 1.6)))
+	add_child(Fx.halo(color, 0.5, 0.35))
+	if symbol != "":
+		var s := Fx.label(symbol, 72, Color.WHITE, 0.0013)
+		s.position = Vector3(0, 0, 0.1)
+		add_child(s)
 	var l := Fx.label(text, 44, Fx.TEXT, 0.0016)
 	l.position = Vector3(0, -0.26, 0)
 	add_child(l)
@@ -36,7 +45,6 @@ func _ready() -> void:
 
 func check(hands: Array, desktop: bool) -> void:
 	_cooldown = maxf(0.0, _cooldown - get_process_delta_time())
-	_ring.rotation_degrees.y += 40.0 * get_process_delta_time()
 	if _cooldown > 0.0 or not is_visible_in_tree():
 		return
 	for h in hands:

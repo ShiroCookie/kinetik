@@ -31,9 +31,7 @@ var update_label: Label3D
 var version := {"build": 0, "commit": "dev"}
 var _update_url := ""
 var _update_http: HTTPRequest
-var _floor_mat: ShaderMaterial
-var _pulse_mats: Array[StandardMaterial3D] = []
-var _tunnel: Array[Node3D] = []
+var arena: Arena
 var diag_label: Label3D
 var _diag_text := ""
 var _pose_timer := 0.0
@@ -79,7 +77,8 @@ func _ready() -> void:
 	else:
 		store.load_file()
 	_setup_xr()
-	_build_arena()
+	arena = Arena.new()
+	add_child(arena)
 	_build_player()
 	select_sfx = AudioStreamPlayer.new()
 	select_sfx.stream = load("res://sfx/select.wav")
@@ -111,6 +110,8 @@ func _setup_xr() -> void:
 	get_viewport().use_xr = true
 	xr_interface.session_begun.connect(_on_xr_session_begun)
 	# Headset taken off or system menu opened: pause the workout.
+	xr_interface.session_focussed.connect(func(): _xr_focused = true)
+	xr_interface.session_visible.connect(func(): _xr_focused = false)
 	xr_interface.session_visible.connect(_pause)
 	xr_interface.session_stopping.connect(_pause)
 	print("Kinetik: OpenXR aktiv")
@@ -134,119 +135,6 @@ func _on_xr_session_begun() -> void:
 	if current > 0.0:
 		Engine.physics_ticks_per_second = int(roundf(current))
 	print("Kinetik: Bildwiederholrate %s Hz (verfügbar: %s)" % [current, rates])
-
-
-func _build_arena() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("04060d")
-	sky_mat.sky_horizon_color = Color("2b1850")
-	sky_mat.ground_horizon_color = Color("1a1030")
-	sky_mat.ground_bottom_color = Color("04060d")
-	sky_mat.sun_angle_max = 0.0
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("334155")
-	env.ambient_light_energy = 0.6
-	# Glow costs GPU time; on ARM hardware (Steam Frame standalone) we skip it
-	# to stay at 72+ FPS. The neon colours still read well without it.
-	env.glow_enabled = not OS.has_feature("arm64")
-	env.glow_intensity = 0.8
-	env.glow_bloom = 0.1
-	env.fog_enabled = true
-	env.fog_light_color = Color("140c28")
-	env.fog_density = 0.025
-	env.fog_sky_affect = 0.0
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, 30, 0)
-	sun.light_energy = 0.8
-	add_child(sun)
-
-	var floor_mesh := PlaneMesh.new()
-	floor_mesh.size = Vector2(80, 80)
-	_floor_mat = ShaderMaterial.new()
-	_floor_mat.shader = load("res://shaders/grid.gdshader")
-	add_child(Fx.mesh(floor_mesh, _floor_mat))
-
-	# Play area marker and a lane towards the horizon with glowing edges.
-	var pad := CylinderMesh.new()
-	pad.top_radius = 0.9
-	pad.bottom_radius = 0.9
-	pad.height = 0.005
-	add_child(Fx.mesh(pad, Fx.flat_mat(Color("1e293b"), 0.8), Vector3(0, 0.003, 0)))
-	var lane := BoxMesh.new()
-	lane.size = Vector3(1.4, 0.004, 40)
-	add_child(Fx.mesh(lane, Fx.flat_mat(Fx.LEFT, 0.05), Vector3(0, 0.004, -21)))
-	var edge_mat := _pulse_mat(Fx.LEFT)
-	for x in [-0.72, 0.72]:
-		var strip := BoxMesh.new()
-		strip.size = Vector3(0.025, 0.01, 40)
-		add_child(Fx.mesh(strip, edge_mat, Vector3(x, 0.006, -21)))
-
-	# Neon tunnel: octagonal rings around the lane, slowly turning.
-	var colors := [Fx.LEFT, Color("a78bfa"), Fx.RIGHT]
-	for i in 7:
-		var torus := TorusMesh.new()
-		torus.inner_radius = 4.3
-		torus.outer_radius = 4.45
-		torus.rings = 8
-		torus.ring_segments = 4
-		var ring := Fx.mesh(torus, _pulse_mat(colors[i % colors.size()]), Vector3(0, 2.2, -10.0 - i * 6.0))
-		ring.rotation_degrees = Vector3(90, 0, 22.5 * i)
-		add_child(ring)
-		_tunnel.append(ring)
-
-	# Glowing pillars far away give a sense of scale.
-	var pillar_mats := [_pulse_mat(Fx.LEFT), _pulse_mat(Color("a78bfa"))]
-	for i in 12:
-		var x := -17.0 + i * 3.1
-		if absf(x) < 5.0:
-			continue
-		var pillar := BoxMesh.new()
-		pillar.size = Vector3(0.25, 6 + (i % 3) * 3, 0.25)
-		add_child(Fx.mesh(pillar, pillar_mats[i % 2], Vector3(x, pillar.size.y / 2, -22 - (i % 4) * 3)))
-
-	# Stars: one multimesh, one draw call.
-	var star := SphereMesh.new()
-	star.radius = 0.08
-	star.height = 0.16
-	star.radial_segments = 4
-	star.rings = 2
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = star
-	mm.instance_count = 350
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for i in mm.instance_count:
-		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.08, 1.0), rng.randf_range(-1, 1)).normalized()
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * rng.randf_range(0.5, 1.6)), dir * 70.0))
-	var stars := MultiMeshInstance3D.new()
-	stars.multimesh = mm
-	stars.material_override = Fx.flat_mat(Color("c7d2fe"))
-	stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(stars)
-
-
-func _pulse_mat(color: Color) -> StandardMaterial3D:
-	var m := Fx.glow_mat(color, 1.2)
-	_pulse_mats.append(m)
-	return m
-
-
-## Called by the game every frame: 1 right on a beat, fading to 0.
-func set_pulse(p: float) -> void:
-	_floor_mat.set_shader_parameter("pulse", p)
-	for m in _pulse_mats:
-		m.emission_energy_multiplier = 1.0 + p * 2.2
 
 
 func _build_player() -> void:
@@ -293,54 +181,75 @@ func _build_menu() -> void:
 	menu = Node3D.new()
 	add_child(menu)
 	var h := player_height
-	var title := Fx.label("KINETIK", 220, Fx.TEXT, 0.003)
-	title.position = Vector3(0, h * 1.32, -3.0)
+	var title := Fx.label("KINETIK", 240, Color.WHITE, 0.0026)
+	var bold := FontVariation.new()
+	bold.base_font = ThemeDB.fallback_font
+	bold.variation_embolden = 1.1
+	bold.spacing_glyph = 14
+	title.font = bold
+	title.outline_size = 24
+	title.outline_modulate = Color("7e22ce")
+	title.position = Vector3(0, h * 1.41, -3.0)
 	menu.add_child(title)
-	var sub := Fx.label("Schlag auf einen Ring, um zu starten", 64, Fx.MUTED, 0.0025)
-	sub.position = Vector3(0, h * 1.12, -3.0)
+	var sub := Fx.label("Schlag auf eine Kugel, um zu starten", 64, Fx.TEXT, 0.0025)
+	sub.position = Vector3(0, h * 1.2, -3.0)
 	menu.add_child(sub)
 
 	var xs := [-0.42, 0.0, 0.42]
 	# Upper row: guided workouts. Lower row: free play and calibration.
 	for i in WORKOUT_MINUTES.size():
 		var kind := "Workout %d" % WORKOUT_MINUTES[i]
-		_menu_button("Workout\n%d Min" % WORKOUT_MINUTES[i], Fx.RIGHT, Vector3(xs[i], h * 0.92, -0.6),
-			func(): _start_session(kind))
-	_menu_button("Rhythmus\nfrei", Fx.LEFT, Vector3(xs[0], h * 0.6, -0.6), func(): _start_session("Rhythmus"))
-	_menu_button("Ausweichen\nfrei", Fx.LEFT, Vector3(xs[1], h * 0.6, -0.6), func(): _start_session("Ausweichen"))
-	_menu_button("Höhe\nkalibrieren", Fx.GOOD, Vector3(xs[2], h * 0.6, -0.6), _calibrate)
+		_menu_button("Workout\n%d Min" % WORKOUT_MINUTES[i], Fx.RIGHT, Vector3(xs[i], h * 0.86, -0.6),
+			func(): _start_session(kind), str(WORKOUT_MINUTES[i]))
+	_menu_button("Rhythmus\nfrei", Fx.LEFT, Vector3(xs[0], h * 0.56, -0.6), func(): _start_session("Rhythmus"))
+	_menu_button("Ausweichen\nfrei", Fx.LEFT, Vector3(xs[1], h * 0.56, -0.6), func(): _start_session("Ausweichen"))
+	_menu_button("Höhe\nkalibrieren", Fx.GOOD, Vector3(xs[2], h * 0.56, -0.6), _calibrate)
 
-	height_label = Fx.label("", 48, Fx.MUTED, 0.0022)
-	height_label.position = Vector3(0, h * 1.03, -3.0)
+	height_label = Fx.label("", 48, Fx.TEXT, 0.0022)
+	height_label.position = Vector3(0, h * 1.12, -3.0)
 	menu.add_child(height_label)
 	_update_height_label()
-	fps_label = Fx.label("", 40, Fx.MUTED, 0.0022)
-	fps_label.position = Vector3(0, h * 0.2, -2.0)
-	menu.add_child(fps_label)
-	diag_label = Fx.label("", 34, Fx.MUTED, 0.0016)
-	diag_label.position = Vector3(0, h * 0.32, -1.6)
-	menu.add_child(diag_label)
+	# System board on the right: FPS, version, controller diagnostics.
+	var board := Fx.panel(Vector2(1.15, 0.8), Color("a855f7"))
+	board.position = Vector3(1.6, h * 0.66, -1.3)
+	board.rotation_degrees.y = -50.0
+	menu.add_child(board)
+	var head_l := Fx.label("SYSTEM", 52, Fx.MUTED, 0.0013)
+	head_l.position = Vector3(0, 0.31, 0.02)
+	board.add_child(head_l)
+	fps_label = Fx.label("", 90, Fx.TEXT, 0.0013)
+	fps_label.position = Vector3(0, 0.2, 0.02)
+	board.add_child(fps_label)
+	diag_label = _board_text(board, -0.12)
 
 	update_button = PunchButton.new()
 	update_button.setup("Update\ninstallieren", Fx.WARN)
-	update_button.position = Vector3(0.85, h * 0.76, -0.75)
+	update_button.position = Vector3(0.86, h * 0.71, -0.5)
 	update_button.pressed.connect(_start_update)
 	update_button.visible = false
 	menu.add_child(update_button)
 	buttons.append(update_button)
-	update_label = Fx.label("", 36, Fx.MUTED, 0.0016)
-	update_label.position = Vector3(0, h * 0.26, -1.6)
-	menu.add_child(update_label)
+	update_label = _board_text(board, 0.08)
 
 	stats_panel = Node3D.new()
-	stats_panel.position = Vector3(-1.5, h * 0.62, -1.3)
+	stats_panel.position = Vector3(-1.6, h * 0.62, -1.3)
 	stats_panel.rotation_degrees.y = 50.0
 	menu.add_child(stats_panel)
 	_refresh_stats()
 
 
-func _menu_button(text: String, color: Color, pos: Vector3, action: Callable) -> void:
+func _board_text(board: Node3D, y: float) -> Label3D:
+	var l := Fx.label("", 34, Fx.MUTED, 0.0013)
+	l.position = Vector3(0, y, 0.02)
+	l.width = 1.0 / 0.0013
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	board.add_child(l)
+	return l
+
+
+func _menu_button(text: String, color: Color, pos: Vector3, action: Callable, symbol := "") -> void:
 	var b := PunchButton.new()
+	b.symbol = symbol
 	b.setup(text, color)
 	b.position = pos
 	b.pressed.connect(action)
@@ -352,6 +261,9 @@ func _menu_button(text: String, color: Color, pos: Vector3, action: Callable) ->
 func _refresh_stats() -> void:
 	for c in stats_panel.get_children():
 		c.queue_free()
+	var glass := Fx.panel(Vector2(1.15, 1.18), Fx.LEFT)
+	glass.position = Vector3(0, 0.26, -0.03)
+	stats_panel.add_child(glass)
 	var week := store.week_minutes()
 	var goal := store.weekly_goal_min
 	var text := "STATISTIK\n\nSerie: %d %s\nDiese Woche: %d / %d Min\n%d Trainings · %d kcal gesamt" % [
@@ -402,17 +314,20 @@ func _build_results() -> void:
 	add_child(results)
 	var panel := Fx.label("", 64, Fx.TEXT, 0.0024)
 	panel.name = "Panel"
-	panel.position = Vector3(0, player_height * 1.1, -2.6)
+	panel.position = Vector3(0, player_height * 1.24, -2.6)
+	var glass := Fx.panel(Vector2(4.1, 1.5), Color("a855f7"))
+	glass.position = panel.position + Vector3(0, 0, -0.03)
+	results.add_child(glass)
 	results.add_child(panel)
 	var again := PunchButton.new()
 	again.setup("Nochmal", Fx.RIGHT)
-	again.position = Vector3(-0.25, player_height * 0.8, -0.6)
+	again.position = Vector3(-0.25, player_height * 0.76, -0.6)
 	again.pressed.connect(func(): _start_session(session.get("kind", "Workout 10")))
 	results.add_child(again)
 	buttons.append(again)
 	var back := PunchButton.new()
 	back.setup("Menü", Fx.LEFT)
-	back.position = Vector3(0.25, player_height * 0.8, -0.6)
+	back.position = Vector3(0.25, player_height * 0.76, -0.6)
 	back.pressed.connect(_back_to_menu)
 	results.add_child(back)
 	buttons.append(back)
@@ -422,6 +337,8 @@ func _show(node: Node3D) -> void:
 	menu.visible = node == menu
 	results.visible = node == results
 	pause_menu.visible = node == pause_menu
+	if node == menu or node == results:
+		arena.set_theme("menu")
 
 
 func _build_pause_menu() -> void:
@@ -558,6 +475,7 @@ func _start_block() -> void:
 			lead = 8.0
 	game = Game.new()
 	add_child(game)
+	arena.set_theme(b["mode"])
 	game.start(self, b["track"], b["mode"], b["intensity"], info, lead)
 	game.finished.connect(_on_block_finished)
 
@@ -602,7 +520,7 @@ func _finish_session() -> void:
 	(results.get_node("Panel") as Label3D).text = text
 	print("SESSION %s blocks=%d minutes=%.1f streak=%d week=%.1f saved=%d" % [
 		kind, session["blocks"].size(), t["seconds"] / 60.0, store.streak(), store.week_minutes(), store.sessions.size()])
-	if autotest:
+	if autotest and shot_dir == "":
 		if _autotest_queue.is_empty():
 			get_tree().quit()
 		else:
@@ -640,13 +558,32 @@ func _process(delta: float) -> void:
 		for b in buttons:
 			b.check(hands.values(), desktop)
 	if game == null:
-		set_pulse(0.0)
-	for i in _tunnel.size():
-		_tunnel[i].rotate_object_local(Vector3.UP, delta * (0.08 if i % 2 == 0 else -0.08))
+		arena.set_idle()
+	if xr_interface and not desktop and not autotest:
+		_watch_framerate(delta)
 	if _update_http and _update_http.get_http_client_status() == HTTPClient.STATUS_BODY:
 		var total := _update_http.get_body_size()
 		if total > 0:
 			update_label.text = "Lade Update … %d %%" % (100 * _update_http.get_downloaded_bytes() / total)
+
+
+var _slow_time := 0.0
+## False while the headset is off or a system menu is open.
+var _xr_focused := false
+
+
+## Holds the frame rate: if it stays clearly below the headset's refresh rate
+## for 3 seconds, the arena drops its next most expensive decoration.
+func _watch_framerate(delta: float) -> void:
+	var goal := minf(MIN_REFRESH, float(Engine.physics_ticks_per_second))
+	if _xr_focused and Engine.get_frames_per_second() < goal * 0.95 and Time.get_ticks_msec() > 8000:
+		_slow_time += delta
+	else:
+		_slow_time = 0.0
+	if _slow_time > 3.0:
+		_slow_time = 0.0
+		if arena.reduce_detail():
+			print("Kinetik: Bildrate zu niedrig (%d FPS), Detailstufe -%d" % [Engine.get_frames_per_second(), arena.detail_step])
 
 
 func _any_hand_tracked() -> bool:
@@ -795,7 +732,15 @@ func _shots() -> void:
 		["rhythmus", "neon_puls", "rhythmus", 22.15],
 		["ausweichen", "tiefgang", "ausweichen", -1.0],
 		["ziele", "gallery", "", 0.0],
+		["mix", "hochspannung", "mix", 14.0],
+		["cooldown", "ausklang", "cooldown", 12.0],
+		["ergebnis", "results", "", 0.0],
 	]
+	# --only=a,b renders just these pictures.
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			var only := a.substr(7).split(",")
+			steps = steps.filter(func(s): return s[0] in only)
 	if _shot_step >= steps.size():
 		get_tree().quit()
 		return
@@ -820,17 +765,31 @@ func _shots() -> void:
 		elif _frames == 10:
 			_save_shot(step[0])
 		return
+	if step[1] == "results":
+		if not results.visible:
+			_frames = 0
+			head.position = Vector3(0, player_height * 0.93, 0.7)
+			head.rotation_degrees.x = -4.0
+			session = {"kind": "Workout 20", "blocks": [], "totals": {"perfect": 512, "good": 48, "ok": 9, "score": 684300,
+				"punches": 590, "squats": 61, "kcal": 163.0, "max_combo": 214, "dodges": 88, "obstacles": 92, "seconds": 1210.0}}
+			_finish_session()
+		elif _frames == 180:
+			_save_shot(step[0])
+		return
 	if step[1] == "":
 		# Step back a little so the whole menu fits the flat screenshot.
-		head.position = Vector3(0.25, player_height * 0.93, 1.0)
+		head.position = Vector3(0, player_height * 0.93, 0.7)
+		head.rotation_degrees.x = -4.0
 		if _frames == 30:
 			_save_shot(step[0])
 		return
 	if game == null:
+		head.rotation_degrees.x = -14.0
 		var track: Dictionary = tracks.filter(func(t): return t["id"] == step[1])[0]
 		game = Game.new()
 		add_child(game)
 		_show(null)
+		arena.set_theme(step[2], true)
 		game.start(self, track, step[2], 3)
 		return
 	var when: float = step[3]
@@ -866,6 +825,10 @@ func _save_shot(name: String) -> void:
 	get_viewport().get_texture().get_image().save_png(shot_dir.path_join(name + ".png"))
 	print("shot ", name)
 	_shot_step += 1
+	if _gallery:
+		_gallery.queue_free()
+		_gallery = null
+		head.rotation_degrees.x = -14.0
 	if game:
 		game.queue_free()
 		game = null

@@ -23,7 +23,8 @@ var obstacles: Array[Obstacle] = []
 var music: AudioStreamPlayer
 var hit_sfx: AudioStreamPlayer
 var bump_sfx: AudioStreamPlayer
-var hud: Label3D
+var hud: Hud
+var next_label: Label3D
 var big: Label3D
 var done := false
 var block_info := ""
@@ -70,15 +71,19 @@ func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info :
 
 	music = AudioStreamPlayer.new()
 	music.stream = load(map["audio"])
+	music.bus = &"Music"
 	add_child(music)
 	pluck_sfx = _sfx("res://sfx/hit_pluck.wav", -9.0)
 	thud_sfx = _sfx("res://sfx/hit_thud.wav", -7.0)
 	bump_sfx = _sfx("res://sfx/bump.wav", -2.0)
 
 	var h: float = main.player_height
-	hud = Fx.label("", 56, Fx.TEXT, 0.0022)
-	hud.position = Vector3(0, h * 1.12, -3.0)
+	hud = Hud.new()
 	add_child(hud)
+	hud.setup(stats["title"], h)
+	next_label = Fx.label("", 60, Fx.TEXT, 0.0024)
+	next_label.position = Vector3(0, h * 1.25, -3.0)
+	add_child(next_label)
 	big = Fx.label("", 160, Fx.TEXT, 0.003)
 	big.position = Vector3(0, h * 0.95, -3.0)
 	add_child(big)
@@ -145,7 +150,7 @@ func _beat_pulse() -> void:
 	var p := 0.0
 	if song_time >= 0.0 and song_time < length:
 		p = exp(-fposmod(song_time, beat) * 9.0)
-	main.set_pulse(p)
+	main.arena.set_beat(p, song_time / beat, beat * (HIT_Z - SPAWN_Z) / APPROACH)
 
 
 func _play_hit_sound(rating: String) -> void:
@@ -230,11 +235,10 @@ func _try_hit(target: Target, hand: Hand) -> bool:
 	var texts := {"perfect": "PERFEKT", "good": "GUT", "ok": "OK"}
 	var colors := {"perfect": target.color, "good": Fx.GOOD, "ok": Fx.MUTED}
 	Fx.popup(self, target.global_position, texts[rating], colors[rating])
-	Fx.burst(self, target.global_position, target.color, 32 if rating == "perfect" else 16)
-	Fx.shockwave(self, target.global_position, target.color)
+	Fx.shatter(self, target.global_position, target.color, hand.velocity, clampf(spd / 5.0, 0.2, 1.0))
 	hand.rumble(0.9 if rating == "perfect" else 0.5, 0.07)
 	_play_hit_sound(rating)
-	target.vanish()
+	target.vanish(true)
 	return true
 
 
@@ -287,13 +291,15 @@ func _update_kcal(delta: float) -> void:
 
 func _update_hud() -> void:
 	var t := maxf(song_time, 0.0)
-	hud.text = "%s   %d Punkte   ×%d\nCombo %d   %s / %s   %d kcal   %d FPS" % [
-		stats["title"], stats["score"], _multiplier(), stats["combo"],
-		_fmt(t), _fmt(length), int(stats["kcal"]), Engine.get_frames_per_second()]
+	hud.refresh(stats["score"], _multiplier(), stats["combo"], _fmt(maxf(length - t, 0.0)), t / length,
+			"%d kcal  ·  %d FPS" % [int(stats["kcal"]), Engine.get_frames_per_second()])
+	for hand in main.hands.values():
+		hand.set_charge((_multiplier() - 1) / 3.0)
+	next_label.visible = song_time < 0.0
 	if song_time < 0.0:
 		big.text = str(ceili(-song_time))
 		if block_info != "":
-			hud.text = "%s\nAls Nächstes: %s" % [block_info, stats["title"]]
+			next_label.text = "%s\nAls Nächstes: %s" % [block_info, stats["title"]]
 	elif song_time < 0.8:
 		big.text = "LOS!"
 	else:

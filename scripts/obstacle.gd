@@ -63,7 +63,7 @@ func _ready() -> void:
 		var text := "DUCKEN"
 		if type == "slant":
 			text = "SCHRÄG · NACH %s" % ("RECHTS" if side == "L" else "LINKS")
-		var l := Fx.label(text, 120, Fx.WARN, 0.0028)
+		var l := Fx.label(text, 100, Fx.WARN, 0.0024)
 		l.position = Vector3(0, bottom_at(0.0) + 0.45, 0)
 		add_child(l)
 	else:

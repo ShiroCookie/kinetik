@@ -11,6 +11,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 ![Rhythmus-Modus](docs/rhythmus.png)
 ![Ausweich-Modus](docs/ausweichen.png)
 ![Zielarten](docs/ziele.png)
+![Mix-Modus](docs/mix.png)
 
 *Die Screenshots stammen aus dem Desktop-Modus ohne Headset.*
 
@@ -33,12 +34,14 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Ziele als Kugeln:** Eine schlichte Kugel ist ein gerader Schlag. Ist die Kugel halb hell, halb dunkel, schlägst du auf die helle Hälfte: seitlich ein Haken, unten ein Aufwärtshaken. Kleine Kugeln zeigen den Weg der Faust, und das Ziel schwingt aus dieser Richtung ein.
 - **Trefferklang passend zur Musik:** Jeder Treffer spielt einen Ton aus dem gerade laufenden Akkord.
 - **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken.
+- **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
 - **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Beenden.
 - **Bedienung:** Menü-Buttons werden per Schlag ausgelöst. Die Höhe lässt sich auf die Körpergröße kalibrieren.
 - **Performance:**
   - Das Spiel fordert mindestens 72 Hz an, bevorzugt 90 Hz.
   - Es nutzt den Mobile-Renderer und Foveated Rendering.
   - Auf ARM-Hardware ist Glow abgeschaltet.
+  - Sinkt die Bildrate drei Sekunden lang unter das Ziel, schaltet die Arena schrittweise Dekoration ab.
   - Im Menü und im HUD steht eine FPS-Anzeige.
 
 ### Wochenziel ändern
@@ -89,7 +92,9 @@ getestet ist, bitte Erfahrungen als Issue melden.
 
 ```
 scenes/main.tscn        Einstiegsszene (alles Weitere wird im Code gebaut)
-scripts/main.gd         VR-Setup, Arena, Menü, Auswertung, Desktop-Steuerung
+scripts/main.gd         VR-Setup, Menü, Auswertung, Desktop-Steuerung
+scripts/arena.gd        Himmel, Berge, Bahn, Spektrum-Balken, Farbwelten
+scripts/hud.gd          Anzeigetafeln links und rechts der Bahn
 scripts/game.gd         Ein laufender Block: Spawning, Treffer, Ausweichen, HUD
 scripts/map_gen.gd      Erzeugt Beat-Maps je Modus und Intensität
 scripts/stats_store.gd  Statistik: Sitzungen, Serie, Wochenziel, 7-Tage-Verlauf

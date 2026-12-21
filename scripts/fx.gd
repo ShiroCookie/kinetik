@@ -26,6 +26,54 @@ static var _orb_shader: Shader = preload("res://shaders/orb.gdshader")
 static var _barrier_shader: Shader = preload("res://shaders/barrier.gdshader")
 
 
+static var _halo_shader: Shader = preload("res://shaders/halo.gdshader")
+static var _glove_shader: Shader = preload("res://shaders/glove.gdshader")
+static var _panel_shader: Shader = preload("res://shaders/panel.gdshader")
+
+
+static func glove_mat(color: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _glove_shader
+	m.set_shader_parameter("color", color)
+	return m
+
+
+## Additive, coloured by vertex colours.
+static func trail_mat() -> StandardMaterial3D:
+	var m := flat_mat(Color.WHITE)
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.disable_fog = true
+	return m
+
+
+## Soft light sprite that always faces the camera.
+static func halo(color: Color, size: float, strength := 0.5) -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	var m := ShaderMaterial.new()
+	m.shader = _halo_shader
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("strength", strength)
+	return mesh(quad, m)
+
+
+## Dark glass panel as a background for text.
+static func panel(size: Vector2, color: Color) -> Node3D:
+	var root := Node3D.new()
+	var quad := QuadMesh.new()
+	quad.size = size
+	var m := ShaderMaterial.new()
+	m.shader = _panel_shader
+	m.render_priority = -10  # text is always drawn on top
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("half_size", size / 2.0)
+	root.add_child(mesh(quad, m))
+	return root
+
+
 static func orb_mat(color: Color, core := 0.35, rim := 2.2) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _orb_shader
@@ -41,25 +89,6 @@ static func barrier_mat(color: Color, size: Vector3) -> ShaderMaterial:
 	m.set_shader_parameter("color", color)
 	m.set_shader_parameter("half_size", size / 2.0)
 	return m
-
-
-## An expanding, fading ring, e.g. where a target was hit.
-static func shockwave(parent: Node, pos: Vector3, color: Color) -> void:
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.12
-	torus.outer_radius = 0.13
-	torus.rings = 24
-	torus.ring_segments = 6
-	var mat := glow_mat(color, 2.0, 0.6)
-	var ring := mesh(torus, mat)
-	ring.rotation_degrees = Vector3(90, 0, 0)
-	parent.add_child(ring)
-	ring.global_position = pos
-	var tw := ring.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3.ONE * 1.7, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.22)
-	tw.chain().tween_callback(ring.queue_free)
 
 
 static func flat_mat(color: Color, alpha := 1.0) -> StandardMaterial3D:
@@ -96,31 +125,63 @@ static func label(text: String, size := 64, color := TEXT, pixel := 0.002) -> La
 	return l
 
 
-## A one-shot burst of glowing sparks at a world position.
-static func burst(parent: Node, pos: Vector3, color: Color, amount := 28) -> void:
+## The orb breaks in two along the punch, with shards and a flash of light.
+static func shatter(parent: Node, pos: Vector3, color: Color, dir: Vector3, power: float) -> void:
+	dir = dir.normalized() if dir.length() > 0.1 else Vector3.FORWARD
+	var side := dir.cross(Vector3.UP)
+	side = side.normalized() if side.length() > 0.1 else Vector3.RIGHT
+	var mat := orb_mat(color, 0.5, 2.4)
+	for s: float in [-1.0, 1.0]:
+		var half := SphereMesh.new()
+		half.is_hemisphere = true
+		half.radius = 0.09
+		half.height = 0.09
+		half.radial_segments = 20
+		half.rings = 8
+		var mi := mesh(half, mat)
+		parent.add_child(mi)
+		mi.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, side * s)), pos + side * s * 0.02)
+		var tw := mi.create_tween().set_parallel(true)
+		tw.tween_property(mi, "global_position", pos + dir * (0.5 + power) + side * s * 0.45 + Vector3(0, -0.15, 0), 0.4) \
+				.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(mi, "rotation", mi.rotation + Vector3(5.0, 3.0 * s, 4.0 * s), 0.4)
+		tw.tween_property(mi, "scale", Vector3.ONE * 0.02, 0.4).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tw.chain().tween_callback(mi.queue_free)
+
 	var p := CPUParticles3D.new()
-	var spark := SphereMesh.new()
-	spark.radius = 0.012
-	spark.height = 0.024
-	spark.radial_segments = 6
-	spark.rings = 3
-	p.mesh = spark
-	p.material_override = glow_mat(color, 3.0)
-	p.amount = amount
-	p.lifetime = 0.45
+	var shard := PrismMesh.new()
+	shard.size = Vector3(0.028, 0.04, 0.008)
+	p.mesh = shard
+	p.material_override = glow_mat(color.lightened(0.15), 1.8)
+	p.amount = int(14 + 14 * power)
+	p.lifetime = 0.55
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.direction = Vector3(0, 0, 1)
-	p.spread = 180.0
-	p.initial_velocity_min = 1.5
-	p.initial_velocity_max = 4.0
-	p.gravity = Vector3(0, -4, 0)
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.4
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.07
+	p.direction = dir
+	p.spread = 55.0
+	p.initial_velocity_min = 1.0 + power
+	p.initial_velocity_max = 3.0 + 4.0 * power
+	p.particle_flag_rotate_y = true
+	p.angle_max = 360.0
+	p.angular_velocity_max = 720.0
+	p.gravity = Vector3(0, -3, 0)
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0, 1))
+	shrink.add_point(Vector2(1, 0))
+	p.scale_amount_curve = shrink
 	parent.add_child(p)
 	p.global_position = pos
 	p.emitting = true
-	p.get_tree().create_timer(1.0).timeout.connect(p.queue_free)
+	p.finished.connect(p.queue_free)
+
+	var flash := halo(color.lightened(0.3), 0.5 + 0.25 * power, 1.0)
+	parent.add_child(flash)
+	flash.global_position = pos
+	var ft := flash.create_tween()
+	ft.tween_property(flash.material_override, "shader_parameter/strength", 0.0, 0.18)
+	ft.tween_callback(flash.queue_free)
 
 
 ## Floating text that rises and fades, e.g. "PERFEKT".
@@ -128,7 +189,8 @@ static func popup(parent: Node, pos: Vector3, text: String, color: Color) -> voi
 	var l := label(text, 72, color, 0.0011)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	parent.add_child(l)
-	l.global_position = pos + Vector3(0, 0.12, 0)
+	# Further away than the hit itself, so it never blocks the next target.
+	l.global_position = pos + Vector3(pos.x * 0.8, 0.22, -1.0)
 	var tw := l.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(l, "position:y", l.position.y + 0.25, 0.6)

@@ -38,6 +38,7 @@ func _ready() -> void:
 		mat.set_shader_parameter("strike_dir", strike_side())
 	_body = Fx.mesh(sphere, mat)
 	add_child(_body)
+	add_child(Fx.halo(color, RADIUS * 4.6, 0.55))
 
 	if is_directional():
 		var dot_mesh := SphereMesh.new()
@@ -106,8 +107,12 @@ func wanted_direction() -> Vector3:
 	return Vector3(0, 0, -1)
 
 
-func vanish() -> void:
+## instant: hit, the shatter effect takes over. Otherwise it shrinks away.
+func vanish(instant := false) -> void:
 	resolved = true
+	if instant:
+		queue_free()
+		return
 	var tw := create_tween()
 	tw.tween_property(self, "scale", Vector3.ONE * 0.01, 0.1)
 	tw.tween_callback(queue_free)
