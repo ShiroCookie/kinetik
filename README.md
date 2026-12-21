@@ -60,7 +60,9 @@ Lauf → Artifacts**:
 | `kinetik-pc-linux` | PC-VR unter Linux |
 | `kinetik-steamframe-arm64` | nativ auf der Steam Frame |
 
-Jeder erfolgreiche Build auf `main` erscheint außerdem unter **Releases**.
+Jeder erfolgreiche Build auf `main` erscheint außerdem unter **Releases**. Zum
+Installieren ist das Zip gedacht (`kinetik-steamframe-arm64.zip` für die Frame). Die
+Dateien ohne Zip lädt das Spiel selbst, wenn es sich aktualisiert.
 
 ### Automatisches Update
 Das Spiel fragt beim Start GitHub nach dem neuesten Release. Gibt es einen neueren

@@ -81,7 +81,12 @@ jobs:
         run: |
           cp build/frame/kinetik.arm64 kinetik-steamframe.arm64
           cp build/pc/kinetik.x86_64 kinetik-pc-linux.x86_64
-          gh release create "build-${GITHUB_RUN_NUMBER}" kinetik-steamframe.arm64 kinetik-pc-linux.x86_64 \
+          # Zips for installing by hand; the plain binaries are for the in-game updater.
+          chmod +x build/frame/kinetik.arm64 build/pc/kinetik.x86_64
+          zip -j kinetik-steamframe-arm64.zip build/frame/kinetik.arm64
+          zip -j kinetik-pc-linux.zip build/pc/kinetik.x86_64
+          gh release create "build-${GITHUB_RUN_NUMBER}" \
+            kinetik-steamframe-arm64.zip kinetik-pc-linux.zip kinetik-steamframe.arm64 kinetik-pc-linux.x86_64 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Build ${GITHUB_RUN_NUMBER}" \
             --notes "Automatischer Build von ${GITHUB_SHA::10}: $(git log -1 --format=%s)"
