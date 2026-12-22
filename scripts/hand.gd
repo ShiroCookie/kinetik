@@ -1,6 +1,6 @@
 class_name Hand
 extends Node3D
-## One boxing glove. In VR it sits under an XRController3D; on desktop main.gd
+## One glove. -Z is the punch direction. In VR it sits under an XRController3D; on desktop main.gd
 ## moves it. Fast punches leave a short light trail.
 
 const TRAIL_POINTS := 10
@@ -24,7 +24,8 @@ const GLITCH_STEP := 0.4
 ## Recent positions, newest first: [position, age in seconds].
 var _history: Array = []
 var _peak := 0.0
-var _mat: ShaderMaterial
+var _glove: MeshInstance3D
+var _charge := -1.0
 var _trail_mesh := ImmediateMesh.new()
 var _trail: Array[Vector3] = []
 var _trail_alpha := 0.0
@@ -37,66 +38,44 @@ func setup(p_side: String, p_controller: XRController3D) -> void:
 
 
 func _ready() -> void:
-	_mat = Fx.glove_mat(color)
-	var inner := 1.0 if side == "L" else -1.0  # thumbs point inwards
-	# Fist, padded knuckles, thumb, cuff.
-	_part(_ball(0.055), Vector3(0, 0, 0.0), Vector3(1.0, 0.86, 1.1))
-	var knuckles := CapsuleMesh.new()
-	knuckles.radius = 0.036
-	knuckles.height = 0.112
-	knuckles.radial_segments = 20
-	knuckles.rings = 6
-	_part(knuckles, Vector3(0, 0.012, -0.036), Vector3.ONE, Vector3(0, 0, 90))
-	var thumb := CapsuleMesh.new()
-	thumb.radius = 0.02
-	thumb.height = 0.075
-	thumb.radial_segments = 14
-	thumb.rings = 5
-	_part(thumb, Vector3(inner * 0.05, 0.012, -0.004), Vector3.ONE, Vector3(80, inner * 14.0, 0))
-	var cuff := CylinderMesh.new()
-	cuff.top_radius = 0.036
-	cuff.bottom_radius = 0.046
-	cuff.height = 0.07
-	cuff.radial_segments = 24
-	var dark := Fx.glove_mat(color.darkened(0.72))
-	add_child(_rotated(Fx.mesh(cuff, dark, Vector3(0, 0, 0.082)), Vector3(90, 0, 0)))
-	for z: float in [0.05, 0.116]:
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.036 if z < 0.1 else 0.043
-		ring.outer_radius = ring.inner_radius + 0.007
-		ring.rings = 28
-		ring.ring_segments = 8
-		add_child(_rotated(Fx.mesh(ring, Fx.glow_mat(color, 2.2), Vector3(0, 0, z)), Vector3(90, 0, 0)))
-
+	set_look(Skins.glove)
 	var trail := Fx.mesh(_trail_mesh, Fx.trail_mat())
 	trail.top_level = true
 	trail.custom_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 5, 8))
 	add_child(trail)
 
 
-func _ball(r: float) -> SphereMesh:
-	var m := SphereMesh.new()
-	m.radius = r
-	m.height = r * 2.0
-	m.radial_segments = 28
-	m.rings = 14
-	return m
+## Puts on another glove, see Skins.GLOVES.
+func set_look(id: String) -> void:
+	if _glove:
+		_glove.queue_free()
+	_glove = Skins.model("glove_" + id, color, "glove")
+	# The hand's origin is just behind the knuckles.
+	_glove.position = Vector3(0, 0.008, 0.035)
+	if side == "R":
+		_glove.scale.x = -1.0
+	add_child(_glove)
+	_charge = -1.0
 
 
-func _part(m: Mesh, pos: Vector3, scl: Vector3, rot := Vector3.ZERO) -> void:
-	var mi := _rotated(Fx.mesh(m, _mat, pos), rot)
-	mi.scale = scl
-	add_child(mi)
-
-
-func _rotated(mi: MeshInstance3D, rot: Vector3) -> MeshInstance3D:
-	mi.rotation_degrees = rot
-	return mi
+## Places the hand on the controller. The OpenXR grip pose sits in the palm: its
+## -Z axis runs along the handle towards the thumb, its -Y axis towards the
+## knuckles. lean: degrees the handle tips forward in a relaxed fist.
+func fit_to_grip(lean: float) -> void:
+	var s := 1.0 if side == "L" else -1.0
+	# The axes of the grip pose, seen from the glove.
+	var grip := Basis(Vector3.UP, deg_to_rad(lean) * s) * Basis(Vector3(0, -s, 0), Vector3(0, 0, 1), Vector3(-s, 0, 0))
+	basis = grip.inverse()
+	position = basis * Vector3(0, 0.01, -0.03)
 
 
 ## 0..1: the glove glows more the higher the combo multiplier is.
 func set_charge(c: float) -> void:
-	_mat.set_shader_parameter("charge", c)
+	if is_equal_approx(c, _charge):
+		return
+	_charge = c
+	for i in _glove.get_surface_override_material_count():
+		(_glove.get_surface_override_material(i) as ShaderMaterial).set_shader_parameter("charge", c)
 
 
 func _process(delta: float) -> void:

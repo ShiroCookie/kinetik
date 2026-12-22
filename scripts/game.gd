@@ -21,6 +21,7 @@ var length := 0.0
 var targets: Array[Target] = []
 var obstacles: Array[Obstacle] = []
 var guards: Array[Guard] = []
+var poses: Array[PoseWall] = []
 var music: AudioStreamPlayer
 var hud: Hud
 var next_label: Label3D
@@ -61,6 +62,8 @@ var stats := {
 	"obstacles": 0,
 	"guards": 0,
 	"guards_ok": 0,
+	"poses": 0,
+	"poses_ok": 0,
 	"top_speed": 0.0,
 	"kcal": 0.0,
 	"seconds": 0.0,
@@ -69,7 +72,8 @@ var stats := {
 
 ## track: an entry of music/tracks.json. info: a line shown before the start,
 ## e.g. "Block 2 / 6". lead_in: seconds of countdown before the music.
-## options: "adaptive" (bool), "modifier" (see MapGen.MODIFIERS), "seed".
+## options: "adaptive" (bool), "poses" (bool, pose walls between the dodges),
+## "modifier" (see MapGen.MODIFIERS), "seed".
 func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info := "", lead_in := LEAD_IN, options := {}) -> void:
 	main = p_main
 	map = track
@@ -83,7 +87,7 @@ func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info :
 	_base_level = intensity
 	var seed: int = options.get("seed", 42 if main.autotest else randi())
 	for i in range(maxi(1, level - 1), mini(4, level + 1) + 1) if adaptive else [level]:
-		_maps[i] = MapGen.generate(track, mode, i, seed, modifier)
+		_maps[i] = MapGen.generate(track, mode, i, seed, modifier, options.get("poses", false))
 	events = _maps[level]
 	length = float(track["length"])
 	stats["title"] = "%s · %s" % [track["title"], MapGen.MODE_NAMES[mode]]
@@ -151,11 +155,12 @@ func _process(delta: float) -> void:
 	_update_targets()
 	_update_obstacles()
 	_update_guards()
+	_update_poses()
 	_adapt()
 	_update_boost(delta)
 	_update_kcal(delta)
 	_update_hud()
-	if next_idx >= events.size() and targets.is_empty() and obstacles.is_empty() and guards.is_empty() and song_time > length:
+	if next_idx >= events.size() and targets.is_empty() and obstacles.is_empty() and guards.is_empty() and poses.is_empty() and song_time > length:
 		done = true
 		music.stop()
 		finished.emit(stats)
@@ -246,6 +251,13 @@ func _spawn() -> void:
 			g.position.z = SPAWN_Z
 			add_child(g)
 			guards.append(g)
+		elif e["type"] == "pose":
+			stats["poses"] += 1
+			var p := PoseWall.new()
+			p.setup(e["pose"], t, h)
+			p.position.z = SPAWN_Z
+			add_child(p)
+			poses.append(p)
 		elif e["type"] == "punch":
 			stats["punches"] += 1
 			var target := Target.new()
@@ -394,6 +406,47 @@ func _update_guards() -> void:
 			g.queue_free()
 
 
+func _update_poses() -> void:
+	var head: Vector3 = main.head.global_position
+	for p in poses.duplicate():
+		p.position.z = _z_at(p.hit_time, head.z - 0.3)
+		var dt: float = song_time - p.hit_time
+		if not p.resolved and dt > -1.0:
+			p.show_fit(head, main.hands)
+			if dt >= -PoseWall.EARLY and dt <= PoseWall.LATE and p.problem(head, main.hands) == "":
+				p.matched = true
+			if p.matched and dt >= 0.0:
+				_pose_done(p, head)
+			elif dt > PoseWall.LATE:
+				_pose_missed(p, head)
+		if p.position.z > head.z + 2.5:
+			poses.erase(p)
+			p.queue_free()
+
+
+func _pose_done(p: PoseWall, head: Vector3) -> void:
+	p.resolved = true
+	p.dissolve()
+	stats["poses_ok"] += 1
+	_add_combo()
+	stats["score"] += 350 * _multiplier()
+	Fx.popup(self, head + Vector3(0, 0.1, -1.0), "STARKE POSE!", Fx.GOOD)
+	for hand: Hand in main.hands.values():
+		Fx.shatter(self, hand.global_position, Fx.GOOD, Vector3(0, 0.3, -1), 0.4)
+		hand.rumble(0.8, 0.12)
+	sounds.guard(song_time)
+	sounds.arpeggio(song_time, 3)
+
+
+func _pose_missed(p: PoseWall, head: Vector3) -> void:
+	p.resolved = true
+	stats["combo"] = 0
+	sounds.bump()
+	for hand: Hand in main.hands.values():
+		hand.rumble(1.0, 0.2)
+	Fx.popup(self, head + Vector3(0, 0.05, -0.8), p.problem(head, main.hands), Fx.BAD)
+
+
 ## One more in a row: bigger multiplier, milestones.
 func _add_combo() -> void:
 	var before := _multiplier()
@@ -461,6 +514,9 @@ func _autoplay() -> void:
 	for o in obstacles:
 		if absf(o.hit_time - song_time) < 0.35:
 			want_head = o.safe_head(want_head)
+	for p in poses:
+		if absf(p.hit_time - song_time) < 0.15:
+			want_head = p.safe_head(want_head.z)
 	head.position = want_head
 	for hand: Hand in main.hands.values():
 		var rest := Vector3(-0.2 if hand.side == "L" else 0.2, h * 0.75, -0.25)
@@ -468,6 +524,9 @@ func _autoplay() -> void:
 		for g in guards:
 			if absf(g.hit_time - song_time) < 0.1:
 				hand.global_position = Guard.fist_position(head.global_position, hand.side)
+		for p in poses:
+			if absf(p.hit_time - song_time) < 0.15:
+				hand.position = p.safe_fist(hand.side, -0.3)
 		# Real punches: draw the fist back for a moment, then through the target.
 		for target in targets:
 			var dt := target.hit_time - song_time

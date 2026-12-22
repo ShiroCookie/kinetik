@@ -4,7 +4,7 @@ extends Node3D
 ## stays tiny.
 ##
 ## Desktop controls (no headset): mouse = aim, left/right click = punch with
-## left/right hand, C = squat, A / D = lean left / right, Space = guard,
+## left/right hand or choose in the menu, C = squat, A / D = lean left / right, Space = guard,
 ## Esc = pause.
 
 const CHALLENGE := "Tages-Challenge"
@@ -26,6 +26,9 @@ var origin: XROrigin3D
 var head: Node3D
 var hands := {}
 var controllers := {}
+## Second pose per controller, for pointing at the menu, and its beam.
+var aims := {}
+var pointers := {}
 var menus: Menus
 var settings := Settings.new()
 var version := {"build": 0, "commit": "dev"}
@@ -47,6 +50,8 @@ var store := StatsStore.new()
 var session := {}
 var _autotest_queue: Array = []
 var shot_dir := ""
+## --look=glove,orb,obstacle: other looks for the pictures, see Skins.
+var _shot_look: PackedStringArray = []
 var _shot_step := 0
 var _frames := 0
 
@@ -63,6 +68,8 @@ func _ready() -> void:
 		if a.begins_with("--shots="):
 			shot_dir = a.substr(8)
 			autotest = true
+		elif a.begins_with("--look="):
+			_shot_look = a.substr(7).split(",")
 	tracks = JSON.parse_string(FileAccess.get_file_as_string("res://music/tracks.json"))
 	if autotest:
 		# Tests never touch the player's real statistics.
@@ -77,6 +84,11 @@ func _ready() -> void:
 		settings.load_file()
 	if settings.height > 0.0:
 		player_height = settings.height
+	if _shot_look.size() == 3:
+		settings.glove = _shot_look[0]
+		settings.orb = _shot_look[1]
+		settings.obstacle = _shot_look[2]
+	settings.apply_look()
 	_setup_xr()
 	arena = Arena.new()
 	add_child(arena)
@@ -108,8 +120,16 @@ func _ready() -> void:
 		# Every challenge twist at the highest level, whatever today's one is.
 		var mains := _tracks_with_role("main")
 		for id: String in MapGen.MODIFIERS:
-			var block := {"track": mains[_autotest_queue.size() % mains.size()], "mode": "mix", "intensity": 4}
-			_autotest_queue.append(func(): _start_session("Test " + id, [block], {"modifier": id, "seed": 7}))
+			var n := _autotest_queue.size()
+			var block := {"track": mains[n % mains.size()], "mode": "mix", "intensity": 4}
+			_autotest_queue.append(func():
+				# Each one in another look.
+				settings.orb = Skins.ORBS.keys()[n % Skins.ORBS.size()]
+				settings.obstacle = Skins.OBSTACLES.keys()[n % Skins.OBSTACLES.size()]
+				settings.glove = Skins.GLOVES.keys()[n % Skins.GLOVES.size()]
+				apply_look()
+				_start_session("Test " + id, [block], {"modifier": id, "seed": 7, "poses": true}))
+		_autotest_queue.append(func(): _start_session("Test Posen", [{"track": mains[0], "mode": "posen", "intensity": 3}], {"seed": 7}))
 		_test_menus()
 		start_workout(10)
 
@@ -170,14 +190,19 @@ func _build_player() -> void:
 			c.button_pressed.connect(func(action: String): _on_controller_button(side, action))
 			var h := Hand.new()
 			h.setup(side, c)
-			# Fist sits a bit in front of the grip point.
-			h.position = Vector3(0, 0, -0.04)
 			if autotest:
 				h.manual = not idle_test
 				origin.add_child(h)
 			else:
 				c.add_child(h)
+				h.fit_to_grip(settings.glove_lean)
 			hands[side] = h
+			var aim := XRController3D.new()
+			aim.tracker = c.tracker
+			aim.pose = "aim"
+			origin.add_child(aim)
+			aims[side] = aim
+			_add_pointer(side)
 	else:
 		var cam := Camera3D.new()
 		cam.position = Vector3(0, player_height * 0.93, 0)
@@ -191,6 +216,22 @@ func _build_player() -> void:
 			h.setup(side, null)
 			origin.add_child(h)
 			hands[side] = h
+		_add_pointer("L")
+
+
+func _add_pointer(side: String) -> void:
+	pointers[side] = Pointer.new(Fx.LEFT if side == "L" else Fx.RIGHT)
+	add_child(pointers[side])
+
+
+## After a change in the settings: new gloves at once, orbs and obstacles from
+## the next one on.
+func apply_look() -> void:
+	settings.apply_look()
+	for h: Hand in hands.values():
+		h.set_look(settings.glove)
+		if not desktop and not autotest:
+			h.fit_to_grip(settings.glove_lean)
 
 
 ## Shows a menu page and the music that belongs to it.
@@ -305,6 +346,8 @@ func _plan_workout(minutes: int) -> Array:
 	if not autotest:
 		mains.shuffle()
 	var modes := ["rhythmus", "ausweichen", "mix"]
+	if settings.poses:
+		modes.append("posen")
 	var budget := minutes * 60.0 - float(warm["length"]) - float(cool["length"])
 	var middle: Array = []
 	var used := 0.0
@@ -326,12 +369,13 @@ func _plan_workout(minutes: int) -> Array:
 
 
 func start_workout(minutes: int) -> void:
-	_start_session("Workout %d" % minutes, _plan_workout(minutes), {"adaptive": settings.adaptive})
+	_start_session("Workout %d" % minutes, _plan_workout(minutes), {"adaptive": settings.adaptive, "poses": settings.poses})
 
 
 func start_free() -> void:
 	_start_session(menus.free_kind(), [{"track": tracks[menus.free_track],
-		"mode": Menus.FREE_MODES[menus.free_mode], "intensity": menus.free_level}])
+		"mode": Menus.FREE_MODES[menus.free_mode], "intensity": menus.free_level}],
+		{"poses": settings.poses})
 
 
 func start_challenge() -> void:
@@ -445,7 +489,15 @@ func _finish_session() -> void:
 
 ## Autotest: goes through all menu pages once.
 func _test_menus() -> void:
-	for page: String in ["settings", "free", "main"]:
+	# The beam: point at a glove on the look page and pull the trigger.
+	open_page("look")
+	var chip: PanelButton = menus.look_chips["glove"]["mma"]
+	chip.scale = Vector3.ONE
+	chip.tick(2.0)
+	var eye := Vector3(0.2, 1.3, 0)
+	var pointed := press_on_ray(eye, (chip.global_position - eye).normalized(), "L") and settings.glove == "mma" and chip.selected
+	print("TEST pointer ok=", pointed)
+	for page: String in ["look", "settings", "free", "main"]:
 		open_page(page)
 		for b in menus.buttons.duplicate():
 			if page != "main" and b.is_visible_in_tree() and not b.text in ["Zurück", "START"]:
@@ -458,6 +510,7 @@ func _test_menus() -> void:
 		" free=", menus.free_kind(), " challenge=", plan["name"])
 	settings = Settings.new()
 	settings.path = "user://kinetik_settings_test.json"
+	apply_look()
 
 
 var _pause_tested := false
@@ -487,7 +540,10 @@ func _process(delta: float) -> void:
 			_update_diagnostics()
 	if game == null or game.paused:
 		for b in menus.buttons.duplicate():
-			b.check(hands.values(), desktop)
+			b.tick(delta)
+			if not desktop:
+				b.check(hands.values())
+	_update_pointers()
 	if game == null:
 		_update_preview()
 	if xr_interface and not desktop and not autotest:
@@ -549,34 +605,57 @@ func _on_controller_button(side: String, action: String) -> void:
 		return
 	if (game != null and not game.paused) or not action in ["trigger_click", "ax_button", "select_button"]:
 		return
-	var c: XRController3D = controllers[side]
-	var b := _button_on_ray(c.global_position, -c.global_transform.basis.z)
-	if b:
-		(hands[side] as Hand).rumble(0.5, 0.06)
-		b.press()
+	var ray := _pointer_ray(side)
+	press_on_ray(ray[0], ray[1], side)
 
 
-func _button_on_ray(from: Vector3, dir: Vector3) -> PunchButton:
-	var best: PunchButton = null
-	var best_t := INF
-	for b in menus.buttons:
-		if not b.is_visible_in_tree():
-			continue
-		var to := b.global_position - from
-		var t := to.dot(dir)
-		if t <= 0.0:
-			continue
-		if (to - dir * t).length() < 0.2 and t < best_t:
-			best = b
-			best_t = t
-	return best
+## Presses what a ray meets first. Returns false if there is nothing.
+func press_on_ray(from: Vector3, dir: Vector3, side: String) -> bool:
+	var b := Pointer.pick(from, dir, menus.buttons)
+	if b == null:
+		return false
+	(hands[side] as Hand).rumble(0.5, 0.06)
+	b.press()
+	return true
+
+
+## Start and direction of a controller's beam, or of the mouse on desktop.
+func _pointer_ray(side: String) -> Array:
+	if shot_dir != "":
+		# Screenshots: point at a glove.
+		var from := Vector3(-0.5, 1.0, -0.6)
+		return [from, (menus.look_chips["glove"]["wraps"].global_position - from).normalized()]
+	if desktop:
+		var cam := head as Camera3D
+		var mouse := get_viewport().get_mouse_position()
+		return [cam.project_ray_origin(mouse), cam.project_ray_normal(mouse)]
+	var c: XRController3D = aims[side]
+	if not c.get_has_tracking_data():
+		c = controllers[side]
+	return [c.global_position, -c.global_transform.basis.z.normalized()]
+
+
+## The beams are only there while a menu is open.
+func _update_pointers() -> void:
+	var open := game == null or game.paused
+	for side: String in pointers:
+		var p: Pointer = pointers[side]
+		var usable: bool = shot_dir != "" and menus.page == "look" if autotest \
+				else desktop or controllers[side].get_has_tracking_data()
+		if open and usable:
+			var ray := _pointer_ray(side)
+			p.aim(ray[0], ray[1], menus.buttons)
+			if desktop:
+				p.visible = false  # the mouse cursor is enough
+		elif p.visible or p.hovered:
+			p.hide_beam()
 
 
 ## Without tracked controllers, looking at a ring for a moment selects it.
 func _gaze_select(delta: float) -> void:
 	var target: PunchButton = null
 	if not _any_hand_tracked():
-		target = _button_on_ray(head.global_position, -head.global_transform.basis.z)
+		target = Pointer.pick(head.global_position, -head.global_transform.basis.z, menus.buttons)
 	if target != _gaze_button:
 		if _gaze_button:
 			_gaze_button.set_focus(0.0)
@@ -624,6 +703,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not desktop:
 		return
 	if event is InputEventMouseButton and event.pressed:
+		if game == null or game.paused:
+			var ray := _pointer_ray("L")
+			press_on_ray(ray[0], ray[1], "L")
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_punch["L"] = 0.16
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
@@ -670,6 +753,9 @@ func _shots() -> void:
 		["songauswahl", "page", "free", 0.0],
 		["einstellungen", "page", "settings", 0.0],
 		["deckung", "neon_puls", "rhythmus", -2.0],
+		["aussehen", "page", "look", 0.0],
+		["posen", "tiefgang", "posen", -3.0],
+		["hindernisse", "gallery", "obstacles", 0.0],
 	]
 	# --only=a,b renders just these pictures.
 	for a in OS.get_cmdline_user_args():
@@ -689,6 +775,13 @@ func _shots() -> void:
 			_gallery = Node3D.new()
 			add_child(_gallery)
 			var kinds := [["L", "jab"], ["R", "jab"], ["L", "hook"], ["R", "hook"], ["L", "upper"], ["R", "upper"]]
+			if step[2] == "obstacles":
+				kinds = []
+				for i in 4:
+					var o := Obstacle.new()
+					o.setup(["wall", "slant", "bar", "wall"][i], ["L", "L", "", "R"][i], 0.0, player_height * 0.8)
+					o.position = Vector3([-5.6, -1.9, 1.9, 5.6][i], 0, -6.0)
+					_gallery.add_child(o)
 			for i in kinds.size():
 				var t := Target.new()
 				t.setup(kinds[i][0], kinds[i][1], 0.0)
@@ -739,7 +832,7 @@ func _shots() -> void:
 	if when < 0.0:
 		# Just before the first tilted barrier or shock wave reaches the player.
 		for e in game.events:
-			if e["type"] == ("slant" if when == -1.0 else "guard"):
+			if e["type"] == {-1.0: "slant", -2.0: "guard", -3.0: "pose"}[when]:
 				when = float(e["t"]) - 0.45
 				break
 	if game.song_time >= when and not _shooting:

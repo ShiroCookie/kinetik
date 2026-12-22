@@ -11,6 +11,8 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 ![Rhythmus-Modus](docs/rhythmus.png)
 ![Ausweich-Modus](docs/ausweichen.png)
 ![Zielarten](docs/ziele.png)
+![Posen-Wand](docs/posen.png)
+![Auswahl von Handschuhen, Orbs und Hindernissen](docs/aussehen.png)
 ![Mix-Modus](docs/mix.png)
 ![Songauswahl](docs/songauswahl.png)
 ![Auswertung mit Rang](docs/ergebnis.png)
@@ -21,7 +23,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 
 - **Workout-Generator** für 10, 20 oder 30 Minuten. Er verbindet die Modi zu einem Training:
   1. Aufwärmen
-  2. Blöcke mit Rhythmus, Ausweichen und Mix, die Intensität steigt erst und sinkt dann wieder
+  2. Blöcke mit Rhythmus, Ausweichen, Mix und Posen, die Intensität steigt erst und sinkt dann wieder
   3. Cool-down mit Streck-Zielen
   4. Zwischen den Blöcken eine kurze Verschnaufpause
 - **Freies Spiel:** Song, Modus und Stufe frei wählbar, mit Hörprobe und eigenem Rekord je Kombination.
@@ -35,19 +37,21 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
   - Rekorde je Trainingsart
   - Alles wird lokal gespeichert.
 - **Treffer-Bewertung** nach Hand, Richtung und Tempo. Stimmt die Richtung nicht, sagt das Spiel, was gefehlt hat, zum Beispiel „VON DER SEITE!“. Dazu gibt es Haptik, Funken, Combo und Multiplikator.
-- **Ziele als Kugeln:** Eine schlichte Kugel ist ein gerader Schlag. Ist die Kugel halb hell, halb dunkel, schlägst du auf die helle Hälfte: seitlich ein Haken, unten ein Aufwärtshaken. Die helle Hälfte ist zu dir geneigt, und diese Ziele werden kurz vor dem Treffer langsamer. Kleine Kugeln zeigen den Weg der Faust, und das Ziel schwingt aus dieser Richtung ein.
+- **Ziele mit Trefferseite:** Zeigt die Öffnung (Energiekern) oder die Zielscheibe (Schlagpolster) zu dir, ist es ein gerader Schlag. Zeigt sie zur Seite, ist es ein Haken, nach unten ein Aufwärtshaken. Die Trefferseite ist zu dir geneigt, und diese Ziele werden kurz vor dem Treffer langsamer. Ringe oder Pfeile zeigen den Weg der Faust, und das Ziel schwingt aus dieser Richtung ein.
+- **Posen:** Eine Wand mit ausgeschnittener Figur kommt auf dich zu, und du nimmst dieselbe Haltung ein. Geprüft werden der Kopf und beide Controller. Die Ringe an den Händen der Figur werden grün, sobald deine Faust passt. Klappt es nicht, sagt das Spiel, woran es lag. Es gibt 18 Posen als eigenen Modus und zwischendurch beim Ausweichen und im Mix (abschaltbar).
+- **Aussehen wählbar:** vier Handschuhe (Neon-Rüstung, Boxhandschuh, MMA-Handschuh, Bandagen), zwei Orbs (Energiekern, Schlagpolster) und drei Arten von Hindernissen (Neon-Tor, Lasergitter, Posen-Wand), frei kombinierbar.
 - **Musik wächst mit der Combo:** Jeder Track hat eine zweite Spur mit Melodie und Percussion, die mit dem Multiplikator lauter wird.
 - **Trefferklang:** Ein trockener Schlag, dazu bei sauberen Treffern leise ein Ton aus dem laufenden Akkord, genau auf dem Takt.
-- **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken.
+- **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken. Hier zählt nur der Kopf, auch im Look „Posen-Wand“.
 - **Deckung:** Bei einer grünen Druckwelle beide Fäuste vors Gesicht halten.
 - **Auswertung:** Rang von S bis D, härtester Schlag in km/h und Rekorde.
 - **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
 - **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden.
-- **Beenden:** Im Menü gibt es „Spiel beenden“. Zur Sicherheit musst du zweimal schlagen.
-- **Bedienung:** Menü-Buttons werden per Schlag ausgelöst. Die Körpergröße misst das Spiel beim ersten Start eines Trainings, später über die Einstellungen.
+- **Beenden:** Im Menü gibt es „Spiel beenden“. Zur Sicherheit musst du es zweimal wählen.
+- **Bedienung:** Runde Menü-Buttons kannst du schlagen. Alle Buttons, auch die flachen auf den Tafeln, wählst du mit dem Strahl aus dem Controller und dem Abzug. Die Körpergröße misst das Spiel beim ersten Start eines Trainings, später über die Einstellungen.
 - **Performance:**
   - Das Spiel fordert mindestens 72 Hz an, bevorzugt 90 Hz.
-  - Es nutzt den Mobile-Renderer und Foveated Rendering.
+  - Es nutzt den Mobile-Renderer. Foveated Rendering ist noch nicht aktiv.
   - Auf ARM-Hardware ist Glow abgeschaltet.
   - Sinkt die Bildrate drei Sekunden lang unter das Ziel, schaltet die Arena schrittweise Dekoration ab.
   - Im Menü und im HUD steht eine FPS-Anzeige.
@@ -88,7 +92,7 @@ Spiels beschreibbar. Gesendet wird nur die Anfrage selbst, keine Spieldaten.
 | Eingabe | Aktion |
 |---|---|
 | Maus | zielen |
-| Linke / rechte Maustaste | Schlag links / rechts |
+| Linke / rechte Maustaste | Schlag links / rechts, im Menü auswählen |
 | C | ducken |
 | A / D | nach links / rechts lehnen |
 | Leertaste | Deckung |
@@ -99,28 +103,51 @@ Exportiere das Preset **„Steam Frame (Linux arm64)“** (Projekt → Exportier
 kopiere die Datei aufs Gerät. Da der native Betrieb auf der Frame noch nicht
 getestet ist, bitte Erfahrungen als Issue melden.
 
+### Handschuh sitzt schief?
+Unter **Aussehen** lässt sich der Winkel des Handschuhs in 5°-Schritten an deinen
+Controller anpassen.
+
 ## Projektaufbau
 
 ```
 scenes/main.tscn        Einstiegsszene (alles Weitere wird im Code gebaut)
 scripts/main.gd         VR-Setup, Ablauf der Trainings, Desktop-Steuerung, Updates
-scripts/menus.gd        Alle Menüseiten: Hauptmenü, freies Spiel, Einstellungen, Pause, Auswertung
+scripts/menus.gd        Alle Menüseiten: Hauptmenü, freies Spiel, Einstellungen, Aussehen, Pause, Auswertung
 scripts/settings.gd     Einstellungen und Lautstärke
 scripts/arena.gd        Himmel, Berge, Bahn, Spektrum-Balken, Farbwelten
 scripts/hud.gd          Anzeigetafeln links und rechts der Bahn
 scripts/game.gd         Ein laufender Block: Spawning, Treffer, Ausweichen, HUD
 scripts/map_gen.gd      Erzeugt Beat-Maps je Modus und Intensität
 scripts/stats_store.gd  Statistik: Sitzungen, Serie, Wochenziel, 7-Tage-Verlauf
-scripts/target.gd       Schlagkugel (helle Hälfte = Schlagrichtung)
+scripts/skins.gd        Auswahl an Handschuhen, Orbs und Hindernissen samt Materialien
+scripts/target.gd       Ziel mit Trefferseite
+scripts/pose_wall.gd    Posen-Wand: Liste der Posen und Prüfung von Kopf und Fäusten
 scripts/obstacle.gd     Balken, schräge Barrieren und Wände
 scripts/strike.gd       Trefferprüfung: Kontakt, Richtung und Tempo der Faust
 scripts/game_sounds.gd  Treffer- und Combo-Klänge im Takt
 scripts/guard.gd        Druckwelle zum Blocken
 scripts/hand.gd         Handschuh mit Geschwindigkeit und Haptik
 scripts/punch_button.gd Menü-Button zum Draufschlagen
-shaders/                Kugeln, Barrieren und Bodenraster
+scripts/panel_button.gd Flacher Button auf einer Tafel, nur per Strahl
+scripts/pointer.gd      Strahl vom Controller zum Menü
+shaders/                Materialien, Barrieren und Bodenraster
+models/                 3D-Modelle der Handschuhe und Orbs
+tools/make_models.py    Erzeugt die 3D-Modelle
 tools/make_music.py     Erzeugt Musik (OGG) und Soundeffekte
 music/tracks.json       Track-Liste mit BPM und Energie je Abschnitt
+```
+
+## Eigene Looks und Posen ergänzen
+
+- **Handschuh oder Orb:** Modell als `models/glove_<id>.obj` oder `models/orb_<id>.obj` ablegen und in `scripts/skins.gd` eine Zeile ergänzen. Ausrichtung und Materialnamen stehen oben in `tools/make_models.py`.
+- **Hindernis:** Eintrag in `scripts/skins.gd` und eine Funktion `_build_…` in `scripts/obstacle.gd`.
+- **Pose:** eine Zeile in `POSES` in `scripts/pose_wall.gd`. Eine Pose mit der Endung `_l` gibt es automatisch auch gespiegelt.
+
+Die mitgelieferten Modelle entstehen mit:
+
+```bash
+pip install numpy scipy scikit-image fast-simplification
+python3 tools/make_models.py
 ```
 
 ## Musik neu erzeugen

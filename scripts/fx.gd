@@ -27,15 +27,7 @@ static var _barrier_shader: Shader = preload("res://shaders/barrier.gdshader")
 
 
 static var _halo_shader: Shader = preload("res://shaders/halo.gdshader")
-static var _glove_shader: Shader = preload("res://shaders/glove.gdshader")
 static var _panel_shader: Shader = preload("res://shaders/panel.gdshader")
-
-
-static func glove_mat(color: Color) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = _glove_shader
-	m.set_shader_parameter("color", color)
-	return m
 
 
 ## Additive, coloured by vertex colours.

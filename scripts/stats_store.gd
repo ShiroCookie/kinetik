@@ -129,8 +129,8 @@ func best_speed() -> float:
 
 ## S, A, B, C or D: how much of what came was hit, dodged and blocked.
 static func rank(t: Dictionary) -> String:
-	var got: float = t["perfect"] + t["good"] * 0.8 + t["ok"] * 0.5 + t["dodges"] + t.get("guards_ok", 0)
-	var all: float = t["punches"] + t["obstacles"] + t.get("guards", 0)
+	var got: float = t["perfect"] + t["good"] * 0.8 + t["ok"] * 0.5 + t["dodges"] + t.get("guards_ok", 0) + t.get("poses_ok", 0)
+	var all: float = t["punches"] + t["obstacles"] + t.get("guards", 0) + t.get("poses", 0)
 	var q := got / maxf(1.0, all)
 	for step: Array in [[0.95, "S"], [0.85, "A"], [0.7, "B"], [0.5, "C"]]:
 		if q >= step[0]:

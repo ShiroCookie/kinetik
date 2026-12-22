@@ -14,6 +14,7 @@ const THEMES := {
 	"rhythmus": {"top": "080414", "horizon": "5b1a6b", "sun_top": "ffe08a", "sun_bottom": "ff2e88", "grid": "d946ef", "accent": "818cf8"},
 	"ausweichen": {"top": "030817", "horizon": "173a78", "sun_top": "d5fbff", "sun_bottom": "6f7dff", "grid": "7c6cff", "accent": "c4b5fd"},
 	"mix": {"top": "0c0410", "horizon": "701f35", "sun_top": "ffd36e", "sun_bottom": "ff3d4d", "grid": "f43f5e", "accent": "e879f9"},
+	"posen": {"top": "070a1e", "horizon": "2b2f8a", "sun_top": "fef9c3", "sun_bottom": "f472b6", "grid": "818cf8", "accent": "f0abfc"},
 	"cooldown": {"top": "0a0a1c", "horizon": "6a4468", "sun_top": "ffe9cf", "sun_bottom": "f08aa8", "grid": "f9a8d4", "accent": "c4b5fd"},
 }
 const THEME_SECONDS := 2.0

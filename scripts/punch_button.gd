@@ -58,17 +58,33 @@ func set_text(t: String) -> void:
 	_label.text = t
 
 
-func check(hands: Array, desktop: bool) -> void:
-	_cooldown = maxf(0.0, _cooldown - get_process_delta_time())
+func tick(delta: float) -> void:
+	_cooldown = maxf(0.0, _cooldown - delta)
+
+
+## Punched by a hand?
+func check(hands: Array) -> void:
 	if _cooldown > 0.0 or not is_visible_in_tree():
 		return
 	for h in hands:
 		var hand := h as Hand
 		var close := hand.global_position.distance_to(global_position) < 0.2
-		if close and (desktop or hand.speed() > 0.8):
+		if close and hand.speed() > 0.8:
 			hand.rumble(0.6, 0.08)
 			press()
 			return
+
+
+## Distance along a ray (length of dir = 1) to this button, INF if it misses.
+func ray_distance(from: Vector3, dir: Vector3) -> float:
+	var to := global_position - from
+	var t := to.dot(dir)
+	return t if t > 0.0 and (to - dir * t).length() < 0.16 else INF
+
+
+## The pointer is on this button.
+func set_hover(on: bool) -> void:
+	_ring.scale = Vector3.ONE * (1.15 if on else 1.0)
 
 
 ## Triggers the button (also used by pointer and gaze selection).

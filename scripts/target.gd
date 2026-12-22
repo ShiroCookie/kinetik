@@ -1,9 +1,9 @@
 class_name Target
 extends Node3D
-## A punch target: a glowing orb. Plain orb with a ring = straight punch.
-## Hooks and uppercuts are half bright, half dark; small balls run into the
-## bright half along the path the fist should take, and the orb itself swings
-## in from that side.
+## A punch target: an orb in the look chosen in Skins. Its hit side (opening or
+## target disc) faces the player for straight punches, sideways for hooks and down
+## for uppercuts. Small guides run into that side along the path the fist should
+## take, and the orb itself swings in from there.
 
 var hand := "L"
 var kind := "jab"
@@ -13,9 +13,7 @@ var base := Vector3.ZERO
 var last_position := Vector3.ZERO
 var resolved := false
 var color := Fx.LEFT
-var _body: MeshInstance3D
-
-var _trail: Array[MeshInstance3D] = []
+var _trail: Array[Node3D] = []
 var _phase := 0.0
 
 const RADIUS := 0.12
@@ -33,49 +31,27 @@ func setup(p_hand: String, p_kind: String, p_time: float) -> void:
 
 
 func _ready() -> void:
-	var sphere := SphereMesh.new()
-	sphere.radius = RADIUS
-	sphere.height = RADIUS * 2.0
-	sphere.radial_segments = 24
-	sphere.rings = 12
-	var mat := Fx.orb_mat(color)
+	add_child(Fx.halo(color, RADIUS * 4.6, 0.5))
+	# Everything in here is built with the hit side towards +Z.
+	var aimed := Node3D.new()
+	var dir := strike_dir() if is_directional() else Vector3.BACK
+	aimed.basis = Basis.looking_at(-dir)
+	add_child(aimed)
+	aimed.add_child(Skins.model("orb_" + Skins.orb, color))
 	if is_directional():
-		mat.set_shader_parameter("strike_dir", strike_dir())
-	_body = Fx.mesh(sphere, mat)
-	add_child(_body)
-	add_child(Fx.halo(color, RADIUS * 4.6, 0.55))
-
-	if is_directional():
-		var dot_mesh := SphereMesh.new()
-		dot_mesh.radius = 0.045
-		dot_mesh.height = 0.09
-		dot_mesh.radial_segments = 12
-		dot_mesh.rings = 6
-		var dot_mat := Fx.glow_mat(color.lightened(0.1), 1.2)
 		for i in TRAIL_COUNT:
-			var ball := Fx.mesh(dot_mesh, dot_mat)
-			_trail.append(ball)
-			add_child(ball)
+			var g := Node3D.new()
+			g.add_child(Skins.guide(color))
+			aimed.add_child(g)
+			_trail.append(g)
 		_process(0.0)
-		return
-
-	# A faint halo ring so targets read well against the dark arena.
-	var torus := TorusMesh.new()
-	torus.inner_radius = RADIUS * 1.25
-	torus.outer_radius = RADIUS * 1.35
-	torus.rings = 24
-	torus.ring_segments = 4
-	var halo := Fx.mesh(torus, Fx.glow_mat(color, 1.2, 0.5))
-	halo.rotation_degrees = Vector3(90, 0, 0)
-	add_child(halo)
 
 
 func _process(delta: float) -> void:
 	_phase = fmod(_phase + delta * 1.6, 1.0)
 	for i in _trail.size():
-		# 0 = far out and small, 1 = touching the orb and full size.
-		var p := fmod(_phase + float(i) / TRAIL_COUNT, 1.0)
-		_trail[i].position = strike_dir() * (RADIUS + 0.03 + TRAIL_LENGTH * (1.0 - p))
+		var p := fmod(_phase + float(i) / _trail.size(), 1.0)
+		_trail[i].position.z = RADIUS + 0.03 + TRAIL_LENGTH * (1.0 - p)
 		_trail[i].scale = Vector3.ONE * lerpf(0.25, 1.0, p)
 
 
@@ -92,7 +68,7 @@ func approach_offset(remaining: float) -> Vector3:
 	return strike_side() * width * smoothstep(0.35, 1.4, remaining)
 
 
-## Centre of the bright half: the side to hit, turned towards the player so it
+## Centre of the hit side, turned towards the player so it
 ## is easy to see and to reach.
 func strike_dir() -> Vector3:
 	return (strike_side() + Vector3.BACK * TILT).normalized()

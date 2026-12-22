@@ -14,6 +14,14 @@ var level := 2
 var adaptive := true
 ## Body height in metres, 0 = never measured.
 var height := 0.0
+## Looks, see Skins.
+var glove := "armor"
+var orb := "core"
+var obstacle := "gate"
+## Degrees the glove is turned on the controller.
+var glove_lean := 15
+## Mix pose walls into the dodging parts of a training.
+var poses := true
 var path := PATH
 
 
@@ -28,12 +36,30 @@ func load_file(p_path := PATH) -> void:
 		level = clampi(int(d.get("level", level)), 1, 3)
 		adaptive = bool(d.get("adaptive", adaptive))
 		height = float(d.get("height", 0.0))
+		glove = _choice(d, "glove", glove, Skins.GLOVES)
+		orb = _choice(d, "orb", orb, Skins.ORBS)
+		obstacle = _choice(d, "obstacle", obstacle, Skins.OBSTACLES)
+		glove_lean = clampi(int(d.get("glove_lean", glove_lean)), -90, 90)
+		poses = bool(d.get("poses", poses))
+
+
+## A saved choice, or the default if it no longer exists.
+static func _choice(d: Dictionary, key: String, default: String, options: Dictionary) -> String:
+	var id := str(d.get(key, default))
+	return id if options.has(id) else default
+
+
+func apply_look() -> void:
+	Skins.glove = glove
+	Skins.orb = orb
+	Skins.obstacle = obstacle
 
 
 func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height}, " "))
+		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height,
+			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses}, " "))
 
 
 ## Creates the audio buses once: Music and Sfx, both through a limiter so loud

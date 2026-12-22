@@ -47,6 +47,10 @@ jobs:
           test "$(grep -c '"bumps":0.*"missed":0' run.log)" = "$blocks"
           grep -q '^SESSION Workout 10.*saved=1' run.log
           grep -q '^TEST menus ok=true' run.log
+          grep -q '^TEST pointer ok=true' run.log
+          grep -q '"poses":[1-9]' run.log
+          # The autopilot takes every pose.
+          test "$(grep '^RESULT' run.log | sed 's/^RESULT //' | jq -s 'all(.[]; .poses == .poses_ok)')" = true
           test "$(grep -c 'SCRIPT ERROR' run.log)" = 0
           godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotest --idle | tee idle.log
           test "$(grep -c '"perfect":0' idle.log)" = "$(grep -c '^RESULT' idle.log)"

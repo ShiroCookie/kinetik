@@ -2,7 +2,7 @@ class_name MapGen
 ## Builds beat maps at runtime from a track's BPM and section energies,
 ## so every track can be played in every mode and at every intensity.
 ##
-## Modes: "warmup", "rhythmus", "ausweichen", "mix", "cooldown".
+## Modes: "warmup", "rhythmus", "ausweichen", "mix", "posen", "cooldown".
 ## Intensity: 1 (easy) .. 4 (extreme).
 ##
 ## The same seed gives the same bar structure at every intensity, so the game
@@ -21,6 +21,7 @@ const MODE_NAMES := {
 	"rhythmus": "Rhythmus",
 	"ausweichen": "Ausweichen",
 	"mix": "Mix",
+	"posen": "Posen",
 	"cooldown": "Cool-down",
 }
 
@@ -40,9 +41,11 @@ const PATTERNS := [
 const HARD_PATTERNS := 7
 ## Every GUARD_EVERY-th bar of a full section asks for a block instead.
 const GUARD_EVERY := 8
+## Every POSE_EVERY-th bar of the dodging parts is a pose, if poses are on.
+const POSE_EVERY := 4
 
 
-static func generate(track: Dictionary, mode: String, intensity: int, seed: int, modifier := "") -> Array:
+static func generate(track: Dictionary, mode: String, intensity: int, seed: int, modifier := "", poses := false) -> Array:
 	var rng := RandomNumberGenerator.new()
 	var beat := 60.0 / float(track["bpm"])
 	var bar_len := beat * 4.0
@@ -63,8 +66,12 @@ static func generate(track: Dictionary, mode: String, intensity: int, seed: int,
 			match mode:
 				"warmup", "cooldown":
 					_calm_bar(events, t0, beat, energy, mode, rng)
+				"posen":
+					_pose_bar(events, t0, beat, energy, intensity, bar, rng)
 				_:
-					if phrase_dodge and energy >= 1:
+					if poses and phrase_dodge and energy >= 1 and bar % POSE_EVERY == 3:
+						_pose_bar(events, t0, beat, energy, maxi(intensity, 2), bar, rng)
+					elif phrase_dodge and energy >= 1:
 						wall_side = _dodge_bar(events, t0, beat, energy, intensity, wall_side, i, rng)
 					else:
 						if intensity >= 2 and energy >= 2 and bar % GUARD_EVERY == 5:
@@ -98,6 +105,22 @@ static func _guard_bar(events: Array, t0: float, beat: float) -> void:
 	events.append(_punch(t0, "L", "jab", 0.0))
 	events.append(_punch(t0 + beat, "R", "jab", 0.0))
 	events.append({"t": t0 + 2.5 * beat, "type": "guard"})
+
+
+## A pose on the first beat, then time to get back and two punches.
+static func _pose_bar(events: Array, t0: float, beat: float, energy: int, intensity: int, bar: int, rng: RandomNumberGenerator) -> void:
+	var ids := PoseWall.ids(intensity)
+	var id := ids[rng.randi() % ids.size()]
+	var kind := "hook" if intensity >= 3 and rng.randf() < 0.5 else "jab"
+	# The easy level alternates between poses and punches.
+	if intensity > 1 or bar % 2 == 1:
+		events.append({"t": t0, "type": "pose", "pose": id})
+	elif energy >= 1:
+		events.append(_punch(t0, "L", "jab", 0.0))
+	if energy >= 2 or intensity == 1 and energy == 1:
+		events.append(_punch(t0 + 2 * beat, "L", kind, 0.0))
+		if intensity > 1:
+			events.append(_punch(t0 + 3 * beat, "R", kind, 0.0))
 
 
 static func _punch(t: float, hand: String, kind: String, y: float, x := 0.0) -> Dictionary:

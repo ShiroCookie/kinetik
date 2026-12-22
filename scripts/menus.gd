@@ -1,10 +1,13 @@
 class_name Menus
 extends Node3D
-## All menu pages: main menu, free play, settings, pause and results.
+## All menu pages: main menu, free play, settings, looks, pause and results.
 ## Pages only show things and report choices; sessions are run by main.gd.
+##
+## Round buttons are close enough to punch. Flat ones (PanelButton) sit on the
+## boards behind them and are chosen with the controller's beam.
 
 const WORKOUT_MINUTES := [10, 20, 30]
-const FREE_MODES := ["rhythmus", "ausweichen", "mix"]
+const FREE_MODES := ["rhythmus", "ausweichen", "mix", "posen"]
 const WEEKDAYS := ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
 const VIOLET := Color("a855f7")
 ## Buttons sit on an arc around the player, so all are equally easy to reach.
@@ -35,8 +38,15 @@ var _free_mode_button: PunchButton
 var _free_level_button: PunchButton
 
 var _settings_panel: Node3D
-var _level_button: PunchButton
-var _adaptive_button: PunchButton
+var _level_chips := {}
+var _adaptive_chip: PanelButton
+var _poses_chip: PanelButton
+## Flat buttons of the look page: {"glove": {id: button}, "orb": …, "obstacle": …}.
+var look_chips := {}
+var _look_panel: Node3D
+var _lean_label: Label3D
+var _previews := {}
+var _preview_time := 0.0
 var _results_panel: Node3D
 
 
@@ -66,6 +76,7 @@ func _build() -> void:
 	_build_main()
 	_build_free()
 	_build_settings()
+	_build_look()
 	_build_pause()
 	_build_results()
 	for p: Node3D in _pages.values():
@@ -86,6 +97,8 @@ func show_page(id: String) -> void:
 			_refresh_free()
 		"settings":
 			_refresh_settings()
+		"look":
+			_refresh_look()
 	var i := 0
 	for b in buttons:
 		if b.is_visible_in_tree():
@@ -118,6 +131,20 @@ func _button(parent: Node3D, text: String, color: Color, angle: float, height: f
 		main.play_ui(sound)
 		action.call())
 	parent.add_child(b)
+	buttons.append(b)
+	return b
+
+
+## A flat button on a board, chosen by pointing.
+func _chip(board: Node3D, text: String, size: Vector2, color: Color, pos: Vector2, action: Callable) -> PanelButton:
+	var b := PanelButton.new()
+	b.size = size
+	b.setup(text, color)
+	b.position = Vector3(pos.x, pos.y, 0.03)
+	b.pressed.connect(func():
+		main.play_ui("select")
+		action.call())
+	board.add_child(b)
 	buttons.append(b)
 	return b
 
@@ -165,7 +192,7 @@ func _build_main() -> void:
 	title.font = bold_font(14)
 	title.outline_size = 24
 	title.outline_modulate = Color("7e22ce")
-	var hint_board := Fx.panel(Vector2(3.0, 0.36), Fx.WARN)
+	var hint_board := Fx.panel(Vector2(3.5, 0.36), Fx.WARN)
 	hint_board.position = Vector3(0, h * 1.17, -3.0)
 	p.add_child(hint_board)
 	_hint = _text(hint_board, "", 52, Fx.TEXT, Vector3.ZERO, 0.0023)
@@ -173,10 +200,11 @@ func _build_main() -> void:
 	for i in WORKOUT_MINUTES.size():
 		var m: int = WORKOUT_MINUTES[i]
 		_button(p, "Workout\n%d Min" % m, Fx.RIGHT, -32.0 + i * 32.0, TOP, func(): main.start_workout(m), str(m))
-	_button(p, "Freies\nSpiel", Fx.LEFT, -48, LOW, func(): main.open_page("free"))
-	_button(p, "Tages-\nChallenge", Fx.WARN, -16, LOW, func(): main.start_challenge(), "!")
-	_button(p, "Einstel-\nlungen", Fx.GOOD, 16, LOW, func(): main.open_page("settings"))
-	_quit_button = _button(p, "Spiel\nbeenden", Fx.BAD, 48, LOW, quit_pressed, "", "back")
+	_button(p, "Freies\nSpiel", Fx.LEFT, -52, LOW, func(): main.open_page("free"))
+	_button(p, "Tages-\nChallenge", Fx.WARN, -26, LOW, func(): main.start_challenge(), "!")
+	_button(p, "Aussehen", VIOLET, 0, LOW, func(): main.open_page("look"))
+	_button(p, "Einstel-\nlungen", Fx.GOOD, 26, LOW, func(): main.open_page("settings"))
+	_quit_button = _button(p, "Spiel\nbeenden", Fx.BAD, 52, LOW, quit_pressed, "", "back")
 
 	# System board on the right: FPS, version, controller diagnostics.
 	var board := _board(p, Vector2(1.15, 0.8), VIOLET, 62, 0.7, 2.1)
@@ -206,7 +234,7 @@ func quit_pressed() -> void:
 		get_tree().quit()
 		return
 	_quit_until = Time.get_ticks_msec() + 4000
-	_quit_button.set_text("Sicher?\nNochmal schlagen")
+	_quit_button.set_text("Sicher?\nNochmal wählen")
 	get_tree().create_timer(4.0).timeout.connect(func():
 		if is_instance_valid(_quit_button):
 			_quit_button.set_text("Spiel\nbeenden"))
@@ -317,25 +345,40 @@ func _refresh_free() -> void:
 
 # ---------------------------------------------------------------- settings
 
+## Rows of the settings board from top to bottom.
+const ROWS := [0.5, 0.28, 0.06, -0.16, -0.38]
+
+
 func _build_settings() -> void:
 	var p := _page("settings")
-	_settings_panel = _board(p, Vector2(2.6, 1.2), Fx.GOOD, 0, 1.31, 2.5)
+	# Texts and bars are redrawn after every change, the buttons stay.
+	_settings_panel = _board(p, Vector2(3.0, 1.75), Fx.GOOD, 0, 1.17, 2.6)
+	var fixed := Node3D.new()
+	_place(fixed, 0, 1.17, 2.6)
+	p.add_child(fixed)
 	var set: Settings = main.settings
-	_pair(p, "Musik", -56, func(d): set.music = clampi(set.music + d, 0, 10))
-	_pair(p, "Effekte", -28, func(d): set.sfx = clampi(set.sfx + d, 0, 10))
-	_pair(p, "Wochenziel", 0, func(d): main.store.set_goal(main.store.weekly_goal_min + d * 15))
-	_level_button = _button(p, "", Fx.WARN, 28, TOP, func(): _change(func():
-		set.level = set.level % 3 + 1
-		free_level = set.level))
-	_adaptive_button = _button(p, "", Fx.WARN, 28, LOW, func(): _change(func(): set.adaptive = not set.adaptive))
-	_button(p, "Größe\nmessen", VIOLET, 56, TOP, func(): main.calibrate())
-	_button(p, "Zurück", Fx.MUTED, 56, LOW, func(): main.open_page("main"), "", "back")
+	var changes := [
+		func(d: int): set.music = clampi(set.music + d, 0, 10),
+		func(d: int): set.sfx = clampi(set.sfx + d, 0, 10),
+		func(d: int): main.store.set_goal(main.store.weekly_goal_min + d * 15)]
+	for i in changes.size():
+		_plus_minus(fixed, -0.42, 1.02, ROWS[i], func(d: int): _change(func(): changes[i].call(d)))
+	_level_chips.clear()
+	for l in [1, 2, 3]:
+		_level_chips[l] = _chip(fixed, Settings.LEVEL_NAMES[l], Vector2(0.52, 0.16), Fx.WARN, Vector2(-0.24 + (l - 1) * 0.57, ROWS[3]), func(): _change(func():
+			set.level = l
+			free_level = l))
+	_adaptive_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(-0.10, ROWS[4]), func(): _change(func(): set.adaptive = not set.adaptive))
+	_poses_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(0.76, ROWS[4]), func(): _change(func(): set.poses = not set.poses))
+	_button(p, "Größe\nmessen", VIOLET, -28, LOW, func(): main.calibrate())
+	_button(p, "Aussehen", Fx.LEFT, 0, LOW, func(): main.open_page("look"))
+	_button(p, "Zurück", Fx.MUTED, 28, LOW, func(): main.open_page("main"), "", "back")
 
 
-## A plus button above a minus button.
-func _pair(p: Node3D, text: String, angle: float, change: Callable) -> void:
-	_button(p, text, Fx.LEFT, angle, TOP, func(): _change(func(): change.call(1)), "+")
-	_button(p, text, Fx.LEFT, angle, LOW, func(): _change(func(): change.call(-1)), "−")
+## A minus button at x0 and a plus button at x1.
+func _plus_minus(board: Node3D, x0: float, x1: float, y: float, change: Callable) -> void:
+	_chip(board, "−", Vector2(0.17, 0.16), Fx.LEFT, Vector2(x0, y), func(): change.call(-1))
+	_chip(board, "+", Vector2(0.17, 0.16), Fx.LEFT, Vector2(x1, y), func(): change.call(1))
 
 
 func _change(what: Callable) -> void:
@@ -348,22 +391,132 @@ func _change(what: Callable) -> void:
 func _refresh_settings() -> void:
 	var set: Settings = main.settings
 	_clear(_settings_panel)
-	_text(_settings_panel, "EINSTELLUNGEN", 52, Fx.MUTED, Vector3(0, 0.49, 0), 0.0018)
+	_text(_settings_panel, "EINSTELLUNGEN", 52, Fx.MUTED, Vector3(0, 0.73, 0), 0.0018)
 	var rows := [["Musik", set.music / 10.0, "%d" % set.music], ["Effekte", set.sfx / 10.0, "%d" % set.sfx],
-		["Wochenziel", main.store.weekly_goal_min / 300.0, "%d Min" % main.store.weekly_goal_min]]
+		["Wochenziel", main.store.weekly_goal_min / 300.0, "%d Min" % main.store.weekly_goal_min], ["Stufe"], ["Training"]]
 	for i in rows.size():
-		var y := 0.31 - i * 0.16
-		var name_l := _text(_settings_panel, rows[i][0], 60, Fx.TEXT, Vector3(-1.2, y, 0), 0.0018)
+		var y: float = ROWS[i]
+		var name_l := _text(_settings_panel, rows[i][0], 60, Fx.TEXT, Vector3(-1.38, y, 0), 0.0018)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_bar(_settings_panel, Vector2(1.1, 0.06), Color("2a2440"), Vector3(0.15, y, 0))
+		if rows[i].size() == 1:
+			continue
+		_bar(_settings_panel, Vector2(1.1, 0.06), Color("2a2440"), Vector3(0.3, y, 0))
 		var f := clampf(rows[i][1], 0.005, 1.0)
-		_bar(_settings_panel, Vector2(1.1 * f, 0.06), Fx.LEFT if i < 2 else Fx.RIGHT, Vector3(0.15 - 0.55 * (1.0 - f), y, 0.004))
-		_text(_settings_panel, rows[i][2], 60, Fx.TEXT, Vector3(0.98, y, 0), 0.0018)
-	_text(_settings_panel, "Stufe %s%s\nKörpergröße %.2f m%s" % [
-		Settings.LEVEL_NAMES[set.level], ", passt sich beim Spielen an" if set.adaptive else ", bleibt gleich", main.player_height,
-		"" if set.height > 0.0 else " (noch nicht gemessen)"], 52, Fx.MUTED, Vector3(0, -0.34, 0), 0.0018)
-	_level_button.set_text("Stufe:\n%s" % Settings.LEVEL_NAMES[set.level])
-	_adaptive_button.set_text("Anpassen:\n%s" % ("An" if set.adaptive else "Aus"))
+		_bar(_settings_panel, Vector2(1.1 * f, 0.06), Fx.LEFT if i < 2 else Fx.RIGHT, Vector3(0.3 - 0.55 * (1.0 - f), y, 0.004))
+		_text(_settings_panel, rows[i][2], 54, Fx.TEXT, Vector3(1.29, y, 0), 0.0018)
+	_text(_settings_panel, "Körpergröße %.2f m%s\nAuf ein Feld zeigen und den Abzug drücken" % [main.player_height,
+		"" if set.height > 0.0 else " (noch nicht gemessen)"], 46, Fx.MUTED, Vector3(0, -0.67, 0), 0.0018)
+	for l: int in _level_chips:
+		_level_chips[l].selected = l == set.level
+	_adaptive_chip.selected = set.adaptive
+	_adaptive_chip.set_text("Passt sich an: %s" % ("An" if set.adaptive else "Aus"))
+	_poses_chip.selected = set.poses
+	_poses_chip.set_text("Posen: %s" % ("An" if set.poses else "Aus"))
+
+
+# ---------------------------------------------------------------- looks
+
+const LOOKS := [["glove", "HANDSCHUHE", -1.2], ["orb", "ORBS", 0.0], ["obstacle", "HINDERNISSE", 1.2]]
+
+
+static func _look_options(what: String) -> Dictionary:
+	return {"glove": Skins.GLOVES, "orb": Skins.ORBS, "obstacle": Skins.OBSTACLES}[what]
+
+
+func _build_look() -> void:
+	var p := _page("look")
+	_look_panel = _board(p, Vector2(3.8, 1.9), VIOLET, 0, 1.17, 2.7)
+	look_chips.clear()
+	_previews.clear()
+	for i in LOOKS.size():
+		var what: String = LOOKS[i][0]
+		var x: float = LOOKS[i][2]
+		_text(_look_panel, LOOKS[i][1], 52, Fx.MUTED, Vector3(x, 0.81, 0), 0.0018)
+		look_chips[what] = {}
+		var options := _look_options(what)
+		var y := -0.06
+		for id: String in options:
+			look_chips[what][id] = _chip(_look_panel, options[id], Vector2(1.0, 0.16), Fx.LEFT, Vector2(x, y), func(): _choose_look(what, id))
+			y -= 0.19
+		# The same by punching: one step further per punch.
+		_button(p, ["Handschuhe", "Orbs", "Hindernisse"][i], VIOLET, -42 + i * 28, LOW, func():
+			var ids := options.keys()
+			_choose_look(what, ids[(ids.find(main.settings.get(what)) + 1) % ids.size()]))
+	_lean_label = _text(_look_panel, "", 40, Fx.MUTED, Vector3(LOOKS[0][2], -0.83, 0), 0.0016)
+	_plus_minus(_look_panel, LOOKS[0][2] - 0.42, LOOKS[0][2] + 0.42, -0.83, func(d: int):
+		main.settings.glove_lean = clampi(main.settings.glove_lean + d * 5, -90, 90)
+		_apply_look())
+	_button(p, "Zurück", Fx.MUTED, 42, LOW, func(): main.open_page("main"), "", "back")
+
+
+func _choose_look(what: String, id: String) -> void:
+	main.settings.set(what, id)
+	_apply_look()
+
+
+func _apply_look() -> void:
+	main.settings.save()
+	main.apply_look()
+	_refresh_look()
+
+
+func _refresh_look() -> void:
+	var set: Settings = main.settings
+	for what: String in look_chips:
+		for id: String in look_chips[what]:
+			look_chips[what][id].selected = id == set.get(what)
+	_lean_label.text = "Winkel %d°" % set.glove_lean
+	_show_preview("glove", _glove_preview())
+	_show_preview("orb", _orb_preview())
+	_show_preview("obstacle", _obstacle_preview("slant"))
+	_preview_time = 0.0
+
+
+## Puts a small model above the choices.
+func _show_preview(what: String, n: Node3D) -> void:
+	if is_instance_valid(_previews.get(what)):
+		_previews[what].queue_free()
+	_previews[what] = n
+	_look_panel.add_child(n)
+
+
+func _glove_preview() -> Node3D:
+	var n := Skins.model("glove_" + Skins.glove, Fx.RIGHT, "glove")
+	n.position = Vector3(LOOKS[0][2], 0.42, 0.3)
+	n.rotation_degrees = Vector3(18, 215, 0)
+	n.scale = Vector3.ONE * 2.4
+	return n
+
+
+func _orb_preview() -> Node3D:
+	var n := Node3D.new()
+	n.position = Vector3(LOOKS[1][2], 0.42, 0.2)
+	for i in 2:
+		var t := Target.new()
+		t.setup(["L", "R"][i], ["jab", "hook"][i], 0.0)
+		t.position.x = [-0.3, 0.12][i]
+		n.add_child(t)
+	n.scale = Vector3.ONE * 1.1
+	return n
+
+
+func _obstacle_preview(type: String) -> Node3D:
+	var o := Obstacle.new()
+	o.setup(type, "L", 0.0, 1.4)
+	o.position = Vector3(LOOKS[2][2], 0.1, 0.12)
+	o.scale = Vector3.ONE * 0.25
+	return o
+
+
+func _process(delta: float) -> void:
+	if page != "look" or _previews.is_empty():
+		return
+	_preview_time += delta
+	_previews["glove"].rotate_y(delta * 0.7)
+	# Shows each kind of obstacle in turn.
+	var type: String = ["slant", "bar", "wall"][int(_preview_time / 2.5) % 3]
+	if _previews["obstacle"].type != type:
+		_show_preview("obstacle", _obstacle_preview(type))
 
 
 # ---------------------------------------------------------------- pause
@@ -401,8 +554,8 @@ func fill_results(kind: String, t: Dictionary, best_before: int) -> void:
 	_text(_results_panel, kind, 64, Fx.TEXT, Vector3(0.38, 0.6, 0), 0.0018)
 
 	var hits: int = t["perfect"] + t["good"] + t["ok"]
-	var dodged: int = t["dodges"] + t.get("guards_ok", 0)
-	var to_dodge: int = t["obstacles"] + t.get("guards", 0)
+	var dodged: int = t["dodges"] + t.get("guards_ok", 0) + t.get("poses_ok", 0)
+	var to_dodge: int = t["obstacles"] + t.get("guards", 0) + t.get("poses", 0)
 	var tiles := [
 		[points(t["score"]), "NEUER REKORD!" if t["score"] > best_before else "Punkte"],
 		["%d %%" % roundi(100.0 * hits / maxf(1.0, t["punches"])), "%d von %d getroffen" % [hits, t["punches"]]],
