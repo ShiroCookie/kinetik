@@ -50,9 +50,9 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Beenden:** Im Menü gibt es „Spiel beenden“. Zur Sicherheit musst du es zweimal wählen.
 - **Bedienung:** Runde Menü-Buttons kannst du schlagen. Alle Buttons, auch die flachen auf den Tafeln, wählst du mit dem Strahl aus dem Controller und dem Abzug. Die Körpergröße misst das Spiel beim ersten Start eines Trainings, später über die Einstellungen.
 - **Performance:**
-  - Das Spiel fordert mindestens 72 Hz an, bevorzugt 90 Hz. Auf der Steam Frame bestimmt SteamVR die Bildrate (Standard 72 Hz), siehe unten.
+  - Das Spiel fordert mindestens 72 Hz an, bevorzugt 90 Hz. Die Bildrate ist wählbar, auf der Steam Frame bestimmt sie SteamVR (siehe unten).
   - Es nutzt den Mobile-Renderer.
-  - **Foveated Rendering** lässt sich in den Einstellungen in drei Stufen einschalten: Abseits der Blickrichtung wird gröber gerechnet. Die Blickdaten dienen nur dem Rendern und werden weder gespeichert noch gesendet. Auf der Frame ist das noch nicht getestet.
+  - **Foveated Rendering** lässt sich in drei Stufen einschalten: Abseits der Blickrichtung wird gröber gerechnet. Die Blickdaten dienen nur dem Rendern und werden weder gespeichert noch gesendet. Auf der Frame ist das noch nicht getestet.
   - Auf ARM-Hardware ist Glow abgeschaltet.
   - Sinkt die Bildrate drei Sekunden lang unter das Ziel, schaltet die Arena schrittweise Dekoration ab.
   - Im Menü und im HUD steht eine FPS-Anzeige.
@@ -110,9 +110,18 @@ Controller anpassen.
 
 ### Schärfer oder flüssiger auf der Steam Frame
 SteamVR rechnet Spiele auf der Frame standardmäßig mit 1728×1728 Pixeln je Auge und
-72 Hz. Beides änderst du in SteamVR unter **Einstellungen → Video → Video-Einstellungen
-pro Anwendung**, zum Beispiel auf 2160×2160 oder 90 Hz. Die GPU-Zeit unter
-**Einstellungen → Grafik** zeigt, wie viel Luft noch ist.
+72 Hz. In den Einstellungen unter **Grafik** gibt es drei unabhängige Schalter:
+
+| Schalter | Wirkung | Rechenaufwand |
+|---|---|---|
+| Foveated | rechnet abseits der Blickrichtung gröber | sinkt |
+| Pixel: 2160² | volle Auflösung der Displays, sofort aktiv | etwa 1,6-fach |
+| 90 Hz | flüssiger, auf der Frame erst nach einem Neustart von SteamVR | etwa 1,25-fach |
+
+Darunter steht die GPU-Zeit je Bild. Sie sollte deutlich unter dem Wert dahinter
+bleiben (13,9 ms bei 72 Hz, 11,1 ms bei 90 Hz). Den Wunsch nach 90 Hz schreibt das Spiel
+als `vrpreferences.json` in seinen Ordner, dort liest ihn SteamVR. Hast du die Bildrate in
+SteamVR selbst eingestellt, gilt deine Einstellung.
 
 ## Projektaufbau
 

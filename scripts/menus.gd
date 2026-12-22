@@ -42,6 +42,8 @@ var _level_chips := {}
 var _adaptive_chip: PanelButton
 var _poses_chip: PanelButton
 var _foveation_chip: PanelButton
+var _resolution_chip: PanelButton
+var _refresh_chip: PanelButton
 var graphics_label: Label3D
 ## Flat buttons of the look page: {"glove": {id: button}, "orb": …, "obstacle": …}.
 var look_chips := {}
@@ -348,13 +350,13 @@ func _refresh_free() -> void:
 # ---------------------------------------------------------------- settings
 
 ## Rows of the settings board from top to bottom.
-const ROWS := [0.55, 0.355, 0.16, -0.035, -0.23, -0.425]
+const ROWS := [0.65, 0.455, 0.26, 0.065, -0.13, -0.325]
 
 
 func _build_settings() -> void:
 	var p := _page("settings")
 	# Texts and bars are redrawn after every change, the buttons stay.
-	_settings_panel = _board(p, Vector2(3.0, 1.75), Fx.GOOD, 0, 1.17, 2.6)
+	_settings_panel = _board(p, Vector2(3.0, 1.95), Fx.GOOD, 0, 1.17, 2.6)
 	var fixed := Node3D.new()
 	_place(fixed, 0, 1.17, 2.6)
 	p.add_child(fixed)
@@ -372,11 +374,16 @@ func _build_settings() -> void:
 			free_level = l))
 	_adaptive_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(-0.10, ROWS[4]), func(): _change(func(): set.adaptive = not set.adaptive))
 	_poses_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(0.76, ROWS[4]), func(): _change(func(): set.poses = not set.poses))
-	_foveation_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(-0.10, ROWS[5]), func(): _change(func():
+	_foveation_chip = _chip(fixed, "", Vector2(0.72, 0.16), Fx.WARN, Vector2(-0.14, ROWS[5]), func(): _change(func():
 		set.foveation = (set.foveation + 1) % Settings.FOVEATION_NAMES.size()
 		main.apply_foveation()))
-	graphics_label = _text(fixed, "", 46, Fx.MUTED, Vector3(0.36, ROWS[5], 0), 0.0016)
-	graphics_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_resolution_chip = _chip(fixed, "", Vector2(0.66, 0.16), Fx.WARN, Vector2(0.59, ROWS[5]), func(): _change(func():
+		set.resolution = 0 if set.resolution > 0 else Settings.SHARP
+		main.apply_resolution()))
+	_refresh_chip = _chip(fixed, "", Vector2(0.4, 0.16), Fx.WARN, Vector2(1.16, ROWS[5]), func(): _change(func():
+		set.refresh = 72 if set.refresh > 72 else 90
+		main.apply_refresh()))
+	graphics_label = _text(fixed, "", 46, Fx.TEXT, Vector3(0, -0.54, 0), 0.0018)
 	_button(p, "Größe\nmessen", VIOLET, -28, LOW, func(): main.calibrate())
 	_button(p, "Aussehen", Fx.LEFT, 0, LOW, func(): main.open_page("look"))
 	_button(p, "Zurück", Fx.MUTED, 28, LOW, func(): main.open_page("main"), "", "back")
@@ -398,7 +405,7 @@ func _change(what: Callable) -> void:
 func _refresh_settings() -> void:
 	var set: Settings = main.settings
 	_clear(_settings_panel)
-	_text(_settings_panel, "EINSTELLUNGEN", 52, Fx.MUTED, Vector3(0, 0.73, 0), 0.0018)
+	_text(_settings_panel, "EINSTELLUNGEN", 52, Fx.MUTED, Vector3(0, 0.83, 0), 0.0018)
 	var rows := [["Musik", set.music / 10.0, "%d" % set.music], ["Effekte", set.sfx / 10.0, "%d" % set.sfx],
 		["Wochenziel", main.store.weekly_goal_min / 300.0, "%d Min" % main.store.weekly_goal_min], ["Stufe"], ["Training"], ["Grafik"]]
 	for i in rows.size():
@@ -412,13 +419,17 @@ func _refresh_settings() -> void:
 		_bar(_settings_panel, Vector2(1.1 * f, 0.06), Fx.LEFT if i < 2 else Fx.RIGHT, Vector3(0.3 - 0.55 * (1.0 - f), y, 0.004))
 		_text(_settings_panel, rows[i][2], 54, Fx.TEXT, Vector3(1.29, y, 0), 0.0018)
 	_text(_settings_panel, "Körpergröße %.2f m%s\nAuf ein Feld zeigen und den Abzug drücken" % [main.player_height,
-		"" if set.height > 0.0 else " (noch nicht gemessen)"], 46, Fx.MUTED, Vector3(0, -0.68, 0), 0.0018)
+		"" if set.height > 0.0 else " (noch nicht gemessen)"], 46, Fx.MUTED, Vector3(0, -0.80, 0), 0.0018)
 	for l: int in _level_chips:
 		_level_chips[l].selected = l == set.level
 	_adaptive_chip.selected = set.adaptive
 	_adaptive_chip.set_text("Passt sich an: %s" % ("An" if set.adaptive else "Aus"))
 	_foveation_chip.selected = set.foveation > 0
 	_foveation_chip.set_text("Foveated: %s" % Settings.FOVEATION_NAMES[set.foveation])
+	_resolution_chip.selected = set.resolution > 0
+	_resolution_chip.set_text("Pixel: %s" % ("2160²" if set.resolution > 0 else "Standard"))
+	_refresh_chip.selected = set.refresh > 72
+	_refresh_chip.set_text("%d Hz" % set.refresh)
 	_poses_chip.selected = set.poses
 	_poses_chip.set_text("Posen: %s" % ("An" if set.poses else "Aus"))
 

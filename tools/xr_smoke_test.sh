@@ -14,7 +14,7 @@ rm -f /tmp/monado_comp_ipc "${XDG_RUNTIME_DIR:-/tmp}/monado_comp_ipc"
 # monado-service needs an open stdin.
 (sleep 600 | monado-service) > "$LOG/monado.log" 2>&1 &
 sleep 5
-timeout 300 "$GODOT" --rendering-driver vulkan --quit-after 300 > "$LOG/godot.log" 2>&1
+timeout 300 "$GODOT" --rendering-method mobile --rendering-driver vulkan --quit-after 300 > "$LOG/godot.log" 2>&1
 pkill -f monado-service
 grep "Kinetik" "$LOG/godot.log"
 if grep -q "Links: .* · getrackt | Rechts: .* · getrackt" "$LOG/godot.log"; then

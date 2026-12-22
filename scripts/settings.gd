@@ -4,6 +4,7 @@ extends RefCounted
 
 const PATH := "user://kinetik_settings.json"
 const LEVEL_NAMES := ["", "Leicht", "Normal", "Schwer", "Extrem"]
+const SHARP := 2160
 const FOVEATION_NAMES := ["Aus", "Leicht", "Mittel", "Stark"]
 
 ## Volumes from 0 (off) to 10.
@@ -26,6 +27,10 @@ var poses := true
 ## Foveated rendering, 0 (off) to 3 (strong): fewer details away from the point
 ## you look at.
 var foveation := 0
+## Pixels per eye (width), 0 = what SteamVR suggests.
+var resolution := 0
+## Wanted refresh rate in Hz.
+var refresh := 72 if OS.has_feature("arm64") else 90
 var path := PATH
 
 
@@ -46,6 +51,8 @@ func load_file(p_path := PATH) -> void:
 		glove_lean = clampi(int(d.get("glove_lean", glove_lean)), -90, 90)
 		poses = bool(d.get("poses", poses))
 		foveation = clampi(int(d.get("foveation", foveation)), 0, 3)
+		resolution = SHARP if int(d.get("resolution", 0)) > 0 else 0
+		refresh = 90 if int(d.get("refresh", refresh)) > 72 else 72
 
 
 ## A saved choice, or the default if it no longer exists.
@@ -64,7 +71,8 @@ func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height,
-			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses, "foveation": foveation}, " "))
+			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses, "foveation": foveation,
+			"resolution": resolution, "refresh": refresh}, " "))
 
 
 ## Creates the audio buses once: Music and Sfx, both through a limiter so loud
@@ -95,3 +103,28 @@ func apply_audio() -> void:
 		AudioServer.set_bus_mute(i, entry[1] == 0)
 		# 3 dB per step; 8 is the default loudness.
 		AudioServer.set_bus_volume_db(i, (int(entry[1]) - 8) * 3.0 + float(entry[2]))
+
+
+## SteamVR on the Steam Frame does not let games change the refresh rate. It
+## reads the wish from vrpreferences.json next to the game when it starts.
+## Other entries in the file stay as they are. Returns false if it can't be written.
+static func write_steamvr_wish(folder: String, hz: int) -> bool:
+	var file := folder.path_join("vrpreferences.json")
+	var all := {}
+	if FileAccess.file_exists(file):
+		var old: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+		if old is Dictionary:
+			all = old
+	elif hz == 72:
+		return true  # SteamVR's default, nothing to wish for
+	if not all.get("steam_frame") is Dictionary:
+		all["steam_frame"] = {}
+	if int(all["steam_frame"].get("preferMinRefreshRate", 0)) == hz:
+		return true
+	all["steam_frame"]["preferMinRefreshRate"] = hz
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	if f == null:
+		return false
+	# Godot reads all numbers as 2160.0, SteamVR expects whole ones.
+	f.store_string(RegEx.create_from_string("(\\d)\\.0\\b").sub(JSON.stringify(all, "  "), "$1", true))
+	return true

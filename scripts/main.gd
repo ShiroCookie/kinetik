@@ -15,7 +15,6 @@ const GAZE_SECONDS := 1.5
 ## GitHub repository whose releases the game updates itself from.
 const UPDATE_REPO := "ShiroCookie/kinetik"
 const MIN_REFRESH := 72.0
-const PREFERRED_REFRESH := 90.0
 
 var xr_interface: XRInterface
 var desktop := true
@@ -145,6 +144,7 @@ func _setup_xr() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	get_viewport().use_xr = true
 	xr_interface.session_begun.connect(_on_xr_session_begun)
+	xr_interface.refresh_rate_changed.connect(_on_refresh_rate)
 	# Headset taken off or system menu opened: pause the workout.
 	xr_interface.session_focussed.connect(func(): _xr_focused = true)
 	xr_interface.session_visible.connect(func(): _xr_focused = false)
@@ -163,35 +163,63 @@ func apply_foveation() -> void:
 	get_viewport().vrs_mode = Viewport.VRS_XR if settings.foveation > 0 else Viewport.VRS_DISABLED
 
 
-## Time the graphics chip needs per frame, and what this headset can do.
+## Time the graphics chip needs per frame, and what is really running.
 func graphics_info() -> String:
-	var info := "GPU %.1f ms von %.1f" % [RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
-			1000.0 / Engine.physics_ticks_per_second]
+	var hz := Engine.physics_ticks_per_second
+	var info := "GPU %.1f ms von %.1f" % [RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 1000.0 / hz]
 	if desktop or autotest:
 		return info
+	info += " · %d × %d · %d Hz\n" % [xr_interface.get_render_target_size().x, xr_interface.get_render_target_size().y, hz]
+	if absf(hz - settings.refresh) > 1.5:
+		if not OS.has_feature("arm64"):
+			return info + "%d Hz bietet das Headset hier nicht an" % settings.refresh
+		return info + ("%d Hz ab dem nächsten Start von SteamVR" if _wish_saved else "%d Hz bitte in SteamVR einstellen") % settings.refresh
 	if not xr_interface.is_foveation_supported():
-		return info + "\nFoveated: geht hier nicht"
-	return info + ("\nfolgt dem Blick" if xr_interface.is_eye_gaze_interaction_supported() else "\nfeste Mitte")
+		return info + "Foveated geht hier nicht"
+	return info + ("Foveated folgt dem Blick" if xr_interface.is_eye_gaze_interaction_supported() else "Foveated mit fester Mitte")
 
 
-## Ask the headset for the best refresh rate: at least 72 Hz, 90 Hz preferred
-## (smooth but still achievable on standalone hardware).
 func _on_xr_session_begun() -> void:
+	apply_resolution()
+	apply_refresh()
+
+
+## Pixels per eye. The size changes at once, no restart needed.
+func apply_resolution() -> void:
+	if desktop or autotest:
+		return
+	# What the runtime suggests, without our own factor.
+	var suggested: float = xr_interface.get_render_target_size().x / xr_interface.render_target_size_multiplier
+	if suggested > 0.0:
+		xr_interface.render_target_size_multiplier = settings.resolution / suggested if settings.resolution > 0 else 1.0
+		print("Kinetik: Auflösung %s je Auge (vorgeschlagen: %d breit)" % [xr_interface.get_render_target_size(), suggested])
+
+
+## Asks the headset for the chosen refresh rate or the closest one below, but
+## for at least 72 Hz.
+func apply_refresh() -> void:
+	if desktop or autotest:
+		return
 	var rates: Array = xr_interface.get_available_display_refresh_rates()
 	var chosen := 0.0
 	for r in rates:
 		var rate := float(r)
-		if rate >= MIN_REFRESH and rate <= PREFERRED_REFRESH and rate > chosen:
+		if rate >= MIN_REFRESH - 1.0 and rate <= settings.refresh + 1.0 and rate > chosen:
 			chosen = rate
 	if chosen == 0.0:
 		for r in rates:
 			chosen = maxf(chosen, float(r))
 	if chosen > 0.0:
 		xr_interface.display_refresh_rate = chosen
-	var current: float = xr_interface.display_refresh_rate
-	if current > 0.0:
-		Engine.physics_ticks_per_second = int(roundf(current))
-	print("Kinetik: Bildwiederholrate %s Hz (verfügbar: %s)" % [current, rates])
+	if OS.has_feature("arm64") and not OS.has_feature("editor"):
+		_wish_saved = Settings.write_steamvr_wish(OS.get_executable_path().get_base_dir(), settings.refresh)
+	_on_refresh_rate(xr_interface.display_refresh_rate)
+	print("Kinetik: Bildwiederholrate %s Hz (verfügbar: %s)" % [xr_interface.display_refresh_rate, rates])
+
+
+func _on_refresh_rate(rate: float) -> void:
+	if rate > 0.0:
+		Engine.physics_ticks_per_second = int(roundf(rate))
 
 
 func _build_player() -> void:
@@ -579,6 +607,8 @@ func _process(delta: float) -> void:
 
 
 var _slow_time := 0.0
+## SteamVR got the wish for another refresh rate, see Settings.write_steamvr_wish().
+var _wish_saved := true
 ## False while the headset is off or a system menu is open.
 var _xr_focused := false
 
@@ -586,7 +616,7 @@ var _xr_focused := false
 ## Holds the frame rate: if it stays clearly below the headset's refresh rate
 ## for 3 seconds, the arena drops its next most expensive decoration.
 func _watch_framerate(delta: float) -> void:
-	var goal := minf(MIN_REFRESH, float(Engine.physics_ticks_per_second))
+	var goal := minf(settings.refresh, Engine.physics_ticks_per_second)
 	if _xr_focused and Engine.get_frames_per_second() < goal * 0.95 and Time.get_ticks_msec() > 8000:
 		_slow_time += delta
 	else:
