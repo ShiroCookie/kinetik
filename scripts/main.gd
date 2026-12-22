@@ -173,6 +173,7 @@ func _build_player() -> void:
 			# Fist sits a bit in front of the grip point.
 			h.position = Vector3(0, 0, -0.04)
 			if autotest:
+				h.manual = not idle_test
 				origin.add_child(h)
 			else:
 				c.add_child(h)

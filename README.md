@@ -34,10 +34,10 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
   - Minuten pro Tag der letzten 7 Tage
   - Rekorde je Trainingsart
   - Alles wird lokal gespeichert.
-- **Treffer-Bewertung** nach Hand, Richtung und Tempo (PERFEKT, GUT, OK). Dazu gibt es Haptik, Funken, Combo und Multiplikator.
+- **Treffer-Bewertung** nach Hand, Richtung und Tempo. Stimmt die Richtung nicht, sagt das Spiel, was gefehlt hat, zum Beispiel „VON DER SEITE!“. Dazu gibt es Haptik, Funken, Combo und Multiplikator.
 - **Ziele als Kugeln:** Eine schlichte Kugel ist ein gerader Schlag. Ist die Kugel halb hell, halb dunkel, schlägst du auf die helle Hälfte: seitlich ein Haken, unten ein Aufwärtshaken. Die helle Hälfte ist zu dir geneigt, und diese Ziele werden kurz vor dem Treffer langsamer. Kleine Kugeln zeigen den Weg der Faust, und das Ziel schwingt aus dieser Richtung ein.
 - **Musik wächst mit der Combo:** Jeder Track hat eine zweite Spur mit Melodie und Percussion, die mit dem Multiplikator lauter wird.
-- **Trefferklang passend zur Musik:** Jeder Treffer spielt einen Ton aus dem gerade laufenden Akkord.
+- **Trefferklang:** Ein trockener Schlag, dazu bei sauberen Treffern leise ein Ton aus dem laufenden Akkord, genau auf dem Takt.
 - **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken.
 - **Deckung:** Bei einer grünen Druckwelle beide Fäuste vors Gesicht halten.
 - **Auswertung:** Rang von S bis D, härtester Schlag in km/h und Rekorde.
@@ -113,6 +113,8 @@ scripts/map_gen.gd      Erzeugt Beat-Maps je Modus und Intensität
 scripts/stats_store.gd  Statistik: Sitzungen, Serie, Wochenziel, 7-Tage-Verlauf
 scripts/target.gd       Schlagkugel (helle Hälfte = Schlagrichtung)
 scripts/obstacle.gd     Balken, schräge Barrieren und Wände
+scripts/strike.gd       Trefferprüfung: Kontakt, Richtung und Tempo der Faust
+scripts/game_sounds.gd  Treffer- und Combo-Klänge im Takt
 scripts/guard.gd        Druckwelle zum Blocken
 scripts/hand.gd         Handschuh mit Geschwindigkeit und Haptik
 scripts/punch_button.gd Menü-Button zum Draufschlagen
@@ -136,6 +138,11 @@ godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotes
 # Gegenprobe: Spieler tut nichts (erwartet: alles verfehlt)
 godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotest --idle
 ```
+
+### Schlagtest
+`godot --headless --xr-mode off -s tools/punch_test.gd` simuliert Geraden, Haken,
+Aufwärtshaken und Bewegungen in der Deckung mit Tracking-Rauschen und prüft, ob die
+Treffererkennung richtig entscheidet.
 
 ### VR-Test ohne Headset
 `tools/xr_smoke_test.sh` startet das Spiel gegen [Monado](https://monado.freedesktop.org)

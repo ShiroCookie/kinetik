@@ -22,21 +22,13 @@ var targets: Array[Target] = []
 var obstacles: Array[Obstacle] = []
 var guards: Array[Guard] = []
 var music: AudioStreamPlayer
-var bump_sfx: AudioStreamPlayer
 var hud: Hud
 var next_label: Label3D
 var big: Label3D
 var done := false
 var block_info := ""
 var paused := false
-## Plays chord tones of the current bar on hits, so hits fit the music.
-var pluck_sfx: AudioStreamPlayer
-var thud_sfx: AudioStreamPlayer
-var _pluck_step := 0
-var guard_sfx: AudioStreamPlayer
-var level_sfx: AudioStreamPlayer
-var tick_sfx: AudioStreamPlayer
-var go_sfx: AudioStreamPlayer
+var sounds: GameSounds
 
 ## Seconds a target needs to arrive (shorter in the "Blitz" challenge).
 var approach := APPROACH
@@ -50,6 +42,7 @@ var _seen := 0
 var _hit := 0
 var _count := 99
 var _boost := 0.0
+var _latency := 0.0
 var _stream: AudioStreamSynchronized
 
 var stats := {
@@ -100,13 +93,10 @@ func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info :
 	music.stream = _stream
 	music.bus = &"Music"
 	add_child(music)
-	pluck_sfx = _sfx("res://sfx/hit_pluck.wav", -9.0)
-	thud_sfx = _sfx("res://sfx/hit_thud.wav", -7.0)
-	bump_sfx = _sfx("res://sfx/bump.wav", -2.0)
-	guard_sfx = _sfx("res://sfx/guard.wav", -4.0)
-	level_sfx = _sfx("res://sfx/level_up.wav", -7.0)
-	tick_sfx = _sfx("res://sfx/tick.wav", -8.0)
-	go_sfx = _sfx("res://sfx/go.wav", -6.0)
+	_latency = AudioServer.get_output_latency()
+	sounds = GameSounds.new()
+	add_child(sounds)
+	sounds.setup(track, _latency)
 
 	var h: float = main.player_height
 	hud = Hud.new()
@@ -118,16 +108,6 @@ func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info :
 	big = Fx.label("", 160, Fx.TEXT, 0.003)
 	big.position = Vector3(0, h * 0.95, -3.0)
 	add_child(big)
-
-
-func _sfx(path: String, db: float) -> AudioStreamPlayer:
-	var p := AudioStreamPlayer.new()
-	p.stream = load(path)
-	p.volume_db = db
-	p.max_polyphony = 6
-	p.bus = &"Sfx"
-	add_child(p)
-	return p
 
 
 ## The song plus its boost layer (melody and extra percussion), in sync.
@@ -161,9 +141,12 @@ func _process(delta: float) -> void:
 	if done or paused:
 		return
 	_advance_clock(delta)
+	sounds.update(song_time)
 	_beat_pulse()
 	if main.autotest and not main.idle_test:
 		_autoplay()
+		for hand: Hand in main.hands.values():
+			hand.track(delta)
 	_spawn()
 	_update_targets()
 	_update_obstacles()
@@ -182,11 +165,16 @@ func _advance_clock(delta: float) -> void:
 	song_time += delta
 	if song_time >= 0.0 and not music.playing and song_time < length:
 		music.play(song_time)
-	# Follow the audio clock so targets stay in sync with the music.
+	# Follow the audio clock so targets stay in sync with the music. The clock
+	# moves in small steps, so the difference is evened out gradually: a sudden
+	# correction would make all targets jump.
 	if music.playing and not main.autotest:
-		var audio_t := music.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
-		if absf(audio_t - song_time) > 0.03:
-			song_time = lerpf(song_time, audio_t, 0.5)
+		var audio_t := music.get_playback_position() + AudioServer.get_time_since_last_mix() - _latency
+		var error := audio_t - song_time
+		if absf(error) > 0.15:
+			song_time = audio_t
+		else:
+			song_time += error * minf(1.0, delta * 2.0)
 
 
 ## Lets the arena flash on every beat.
@@ -235,40 +223,12 @@ func _set_level(to: int) -> void:
 	level = to
 	_announce("STUFE HOCH" if up else "ETWAS RUHIGER", Fx.WARN if up else Fx.LEFT)
 	if up:
-		level_sfx.play()
+		sounds.arpeggio(song_time, 6)
 	print("LEVEL ", level)
 
 
 func _announce(text: String, color: Color) -> void:
 	Fx.popup(self, Vector3(0, main.player_height * 1.02, -1.4), text, color, 150)
-
-
-func _chord() -> Array:
-	var chords: Array = map.get("chords", [])
-	var bar := int(maxf(song_time, 0.0) * float(map["bpm"]) / 240.0)
-	return [45, [57, 60, 64]] if chords.is_empty() else chords[bar % chords.size()]
-
-
-## Three quick notes up the current chord.
-func _arpeggio() -> void:
-	var notes: Array = _chord()[1]
-	for i in notes.size():
-		get_tree().create_timer(0.05 + i * 0.07).timeout.connect(func():
-			if is_instance_valid(pluck_sfx):
-				pluck_sfx.pitch_scale = pow(2.0, (int(notes[i]) + 24 - 72) / 12.0)
-				pluck_sfx.play())
-
-
-func _play_hit_sound(rating: String) -> void:
-	if rating != "ok":
-		var chord: Array = _chord()[1]
-		var note: int = int(chord[_pluck_step % chord.size()]) + 12
-		_pluck_step += 1
-		# The pluck sample is a C5 (MIDI 72).
-		pluck_sfx.pitch_scale = pow(2.0, (note - 72) / 12.0)
-		pluck_sfx.volume_db = -8.0 if rating == "perfect" else -12.0
-		pluck_sfx.play()
-	thud_sfx.play()
 
 
 func _spawn() -> void:
@@ -290,12 +250,9 @@ func _spawn() -> void:
 			stats["punches"] += 1
 			var target := Target.new()
 			target.setup(e["hand"], e["kind"], t)
-			var x := -0.22 if e["hand"] == "L" else 0.22
-			if e["kind"] == "hook":
-				x *= 1.5
-			x += float(e.get("x", 0.0))
-			target.set_meta("base", Vector3(x, h * 0.8 + float(e.get("y", 0.0)), 0))
+			target.base = Target.hit_point(e["hand"], e["kind"]) + Vector3(float(e.get("x", 0.0)), h * 0.8 + float(e.get("y", 0.0)), 0)
 			add_child(target)
+			target.move_to(t - song_time, _speed())
 			_link_double(target)
 			targets.append(target)
 		else:
@@ -312,7 +269,12 @@ func _link_double(target: Target) -> void:
 		return
 	var other: Target = targets[-1]
 	if other.hand != target.hand and not other.is_directional() and absf(other.hit_time - target.hit_time) < 0.01:
-		target.link_to((other.get_meta("base") as Vector3) - (target.get_meta("base") as Vector3))
+		target.link_to(other.base - target.base)
+
+
+## Metres per second at which everything comes closer.
+func _speed() -> float:
+	return (HIT_Z - SPAWN_Z) / approach
 
 
 func _z_at(hit_time: float, hit_z: float) -> float:
@@ -322,9 +284,7 @@ func _z_at(hit_time: float, hit_z: float) -> float:
 
 func _update_targets() -> void:
 	for target in targets.duplicate():
-		var base: Vector3 = target.get_meta("base")
-		target.position = Vector3(base.x, base.y, _z_at(song_time + target.flight_time(target.hit_time - song_time), HIT_Z)) \
-				+ target.approach_offset(target.hit_time - song_time)
+		target.move_to(target.hit_time - song_time, _speed())
 		if target.resolved:
 			continue
 		var hit := false
@@ -339,23 +299,25 @@ func _update_targets() -> void:
 
 
 func _try_hit(target: Target, hand: Hand) -> bool:
-	if hand.global_position.distance_to(target.global_position) > target.reach():
+	var hit: Dictionary
+	if main.desktop:
+		# A mouse click always punches in the right direction.
+		if hand.global_position.distance_to(target.global_position) > Strike.ASSIST:
+			return false
+		hit = {"rating": "perfect" if hand.side == target.hand else "ok", "hint": "ANDERE HAND"}
+	else:
+		hit = Strike.judge(target, hand)
+	if hit.is_empty():
 		return false
 	var spd := hand.speed()
-	if spd < 1.0 and not main.desktop:
-		return false
-	var right_hand: bool = hand.side == target.hand
-	var dir_ok: bool = main.desktop or hand.velocity.normalized().dot(target.wanted_direction()) > 0.45
-	var rating := "ok"
-	if right_hand and dir_ok:
-		rating = "perfect" if (spd > 2.2 or main.desktop) else "good"
+	var rating: String = hit["rating"]
 	var points := {"perfect": 300, "good": 200, "ok": 100}[rating] as int
 	_add_combo()
 	_seen += 1
 	_hit += 1
 	stats[rating] += 1
 	stats["score"] += points * _multiplier()
-	var texts := {"perfect": "PERFEKT", "good": "GUT", "ok": "OK"}
+	var texts := {"perfect": "PERFEKT", "good": "GUT", "ok": hit["hint"]}
 	var colors := {"perfect": target.color, "good": Fx.GOOD, "ok": Fx.MUTED}
 	var text: String = texts[rating]
 	# A new hardest punch of this block gets its speed shown.
@@ -366,7 +328,7 @@ func _try_hit(target: Target, hand: Hand) -> bool:
 	Fx.popup(self, target.global_position, text, colors[rating])
 	Fx.shatter(self, target.global_position, target.color, hand.velocity, clampf(spd / 5.0, 0.2, 1.0))
 	hand.rumble(0.9 if rating == "perfect" else 0.5, 0.07)
-	_play_hit_sound(rating)
+	sounds.hit(rating, hand.side, spd, song_time, target.hit_time)
 	target.vanish(true)
 	return true
 
@@ -388,7 +350,7 @@ func _update_obstacles() -> void:
 			if o.collides(head):
 				stats["bumps"] += 1
 				stats["combo"] = 0
-				bump_sfx.play()
+				sounds.bump()
 				for hand in main.hands.values():
 					hand.rumble(1.0, 0.25)
 				Fx.popup(self, head + Vector3(0, 0.1, -0.8), "AUTSCH", Fx.BAD)
@@ -419,14 +381,11 @@ func _update_guards() -> void:
 			for hand: Hand in main.hands.values():
 				Fx.shatter(self, hand.global_position + Vector3(0, 0, -0.25), Fx.GOOD, Vector3(0, 0.3, -1), 0.4)
 				hand.rumble(0.8, 0.12)
-			# The sample is an A3 (MIDI 57) chord; follow the current root.
-			var root := int(_chord()[0]) + 12
-			guard_sfx.pitch_scale = pow(2.0, (root - 57) / 12.0)
-			guard_sfx.play()
+			sounds.guard(song_time)
 		elif dt > Guard.WINDOW:
 			g.resolved = true
 			stats["combo"] = 0
-			bump_sfx.play()
+			sounds.bump()
 			for hand: Hand in main.hands.values():
 				hand.rumble(1.0, 0.2)
 			Fx.popup(self, head + Vector3(0, 0.05, -0.8), "FÄUSTE HOCH!", Fx.BAD)
@@ -443,11 +402,11 @@ func _add_combo() -> void:
 	stats["max_combo"] = maxi(stats["max_combo"], combo)
 	if _multiplier() > before:
 		_announce("×%d" % _multiplier(), [Fx.MUTED, Fx.LEFT, Fx.GOOD, Fx.WARN][_multiplier() - 1])
-		_arpeggio()
+		sounds.arpeggio(song_time, 3)
 	elif combo in [50, 100] or combo % 200 == 0:
 		_announce("%der COMBO!" % combo, Fx.WARN)
 		main.arena.cheer()
-		level_sfx.play()
+		sounds.arpeggio(song_time, 6)
 
 
 func _multiplier() -> int:
@@ -461,7 +420,7 @@ func _update_kcal(delta: float) -> void:
 	stats["seconds"] += delta
 	var hand_speed := 0.0
 	for hand in main.hands.values():
-		hand_speed += minf(hand.speed(), 6.0)
+		hand_speed += minf(hand.velocity.length(), 6.0)
 	var kcal_per_min := 4.0 + hand_speed * 0.9
 	stats["kcal"] += kcal_per_min * delta / 60.0
 
@@ -477,7 +436,7 @@ func _update_hud() -> void:
 		var n := ceili(-song_time)
 		big.text = str(n)
 		if n != _count and n <= 3:
-			tick_sfx.play()
+			sounds.countdown(false)
 		_count = n
 		if block_info != "":
 			next_label.text = "%s\nAls Nächstes: %s" % [block_info, stats["title"]]
@@ -485,7 +444,7 @@ func _update_hud() -> void:
 		big.text = "LOS!"
 		if _count != 0:
 			_count = 0
-			go_sfx.play()
+			sounds.countdown(true)
 	else:
 		big.text = ""
 
@@ -503,15 +462,17 @@ func _autoplay() -> void:
 		if absf(o.hit_time - song_time) < 0.35:
 			want_head = o.safe_head(want_head)
 	head.position = want_head
-	for hand in main.hands.values():
-		hand.forced_velocity = Vector3.ZERO
+	for hand: Hand in main.hands.values():
 		var rest := Vector3(-0.2 if hand.side == "L" else 0.2, h * 0.75, -0.25)
 		hand.position = rest
 		for g in guards:
 			if absf(g.hit_time - song_time) < 0.1:
 				hand.global_position = Guard.fist_position(head.global_position, hand.side)
+		# Real punches: draw the fist back for a moment, then through the target.
 		for target in targets:
-			if target.hand == hand.side and absf(target.hit_time - song_time) < 0.03:
-				hand.global_position = target.global_position
-				hand.forced_velocity = target.wanted_direction() * 3.5
-				break
+			var dt := target.hit_time - song_time
+			if target.hand != hand.side or dt > 0.2 or dt < -0.05:
+				continue
+			var start := target.base - target.wanted_direction() * 0.45
+			hand.position = start.lerp(target.base, (0.12 - dt) / 0.12) if dt < 0.12 else rest.lerp(start, (0.2 - dt) / 0.08)
+			break

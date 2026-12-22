@@ -9,6 +9,7 @@ Run from the project root:  python3 tools/make_music.py
 import json
 import multiprocessing
 import os
+import sys
 
 import numpy as np
 
@@ -402,24 +403,42 @@ TRACKS = [
 ]
 
 
+def band_noise(rng, n, low, high):
+    spec = np.fft.rfft(rng.normal(0, 1, n))
+    f = np.fft.rfftfreq(n, 1 / SR)
+    # Soft band edges, hard ones would ring.
+    spec *= np.exp(-(np.maximum(low - f, 0) / (low * 0.35)) ** 2) * np.exp(-(np.maximum(f - high, 0) / (high * 0.35)) ** 2)
+    out = np.fft.irfft(spec, n)
+    return out / np.max(np.abs(out))
+
+
+def punch(rng, pitch, snap):
+    """Glove on a pad: a dry smack, a short knock and a body. No clear note, so
+    it fits every song. Most of it lies above 200 Hz, because the small speakers
+    of a headset hardly play anything below."""
+    t = times(0.3)
+    n = len(t)
+    body = np.sin(2 * np.pi * np.cumsum(pitch * (1 + 1.6 * np.exp(-t * 45))) / SR) * np.exp(-t * 34)
+    knock = band_noise(rng, n, 260, 750) * np.exp(-t * 38)
+    smack = band_noise(rng, n, 1300, 4200) * np.exp(-t * 75)
+    air = band_noise(rng, n, 500, 2500) * np.exp(-t * 26)
+    out = body * 0.5 + knock * 1.1 + snap * smack * 1.0 + air * 0.16
+    return np.tanh(out * 1.3) * np.minimum(1, t / 0.0012) * np.clip((0.3 - t) / 0.05, 0, 1) * 0.75
+
+
 def make_sfx():
     rng = np.random.default_rng(7)
     os.makedirs(os.path.join(ROOT, "sfx"), exist_ok=True)
-    # Musical hit: a soft mallet pluck on C5 (MIDI 72). The game repitches it
-    # to a chord tone of the current bar.
-    n = int(0.35 * SR)
-    t = np.arange(n) / SR
+    # Several versions, so a fast series does not sound like a machine gun.
+    for i, pitch in enumerate((118, 127, 109, 122)):
+        write_wav(os.path.join(ROOT, "sfx", "punch_%d.wav" % (i + 1)), punch(rng, pitch, 1.0))
+    write_wav(os.path.join(ROOT, "sfx", "punch_soft.wav"), punch(rng, 100, 0.12) * 0.75)
+    # Musical accent on C5 (MIDI 72), repitched to the current chord: a pure,
+    # soft tone that sits behind the punch.
+    t = times(0.7)
     f = note_freq(72)
-    pluck = (np.sin(2 * np.pi * f * t) + 0.35 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 18)
-             + 0.12 * np.sin(2 * np.pi * 3.01 * f * t) * np.exp(-t * 30))
-    pluck *= np.exp(-t * 9) * np.minimum(1, t / 0.002)
-    write_wav(os.path.join(ROOT, "sfx", "hit_pluck.wav"), pluck * 0.6)
-    # Body of the hit: a short, round low thump (no harsh noise).
-    n = int(0.12 * SR)
-    t = np.arange(n) / SR
-    thud = np.sin(2 * np.pi * np.cumsum(90 + 140 * np.exp(-t * 60)) / SR) * np.exp(-t * 32)
-    thud += rng.uniform(-1, 1, n) * np.exp(-t * 120) * 0.08
-    write_wav(os.path.join(ROOT, "sfx", "hit_thud.wav"), thud * 0.7)
+    tone_ = np.sin(2 * np.pi * f * t) * np.exp(-t * 7) + 0.25 * np.sin(4 * np.pi * f * t) * np.exp(-t * 16)
+    write_wav(os.path.join(ROOT, "sfx", "tone.wav"), tone_ * np.minimum(1, t / 0.004) * np.clip((0.7 - t) / 0.1, 0, 1) * 0.6)
     n = int(0.3 * SR)
     t = np.arange(n) / SR
     bump = np.sin(2 * np.pi * (120 - 150 * t) * t) * np.exp(-t * 10) + rng.uniform(-1, 1, n) * np.exp(-t * 25) * 0.3
@@ -440,7 +459,6 @@ def make_sfx_jingles():
     out("select", play([(0, 76, 0.2), (0.06, 83, 0.3)], 0.7))
     out("back", play([(0, 79, 0.2), (0.06, 72, 0.3)], 0.7))
     out("guard", play([(0, 57, 0.5), (0, 64, 0.5), (0.0, 69, 0.5)], 0.9, "bell", 1.8))
-    out("level_up", play([(0, 72, 0.2), (0.07, 76, 0.2), (0.14, 79, 0.2), (0.21, 84, 0.5)], 1.1, "saw", 1.4))
     out("finish", play([(0, 60, 0.3), (0.15, 64, 0.3), (0.3, 67, 0.3), (0.45, 72, 1.6), (0.45, 67, 1.6), (0.45, 64, 1.6),
                         (0.75, 79, 1.2), (0.9, 84, 1.4)], 3.0, "saw", 0.9))
 
@@ -522,4 +540,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--sfx" in sys.argv:  # only the sound effects, music stays untouched
+        make_sfx()
+        make_sfx_jingles()
+    else:
+        main()

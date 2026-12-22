@@ -9,13 +9,21 @@ const TRAIL_MIN_SPEED := 1.5
 var side := "L"
 var color := Fx.LEFT
 var controller: XRController3D
-## Smoothed velocity in m/s, world space.
+## Velocity in m/s, world space, measured over the last few frames.
 var velocity := Vector3.ZERO
-## Set by the autotest to fake a punch without real motion.
-var forced_velocity := Vector3.ZERO
+## Where the fist was one frame ago.
+var last_position := Vector3.ZERO
+## Set in tests: they call track() themselves after moving the hand.
+var manual := false
 
-var _last_pos := Vector3.ZERO
-var _has_last := false
+## Length of the measurement: long enough to ignore tracking noise, short
+## enough to follow the curve of a hook.
+const VELOCITY_SECONDS := 0.03
+const HISTORY_SECONDS := 0.1
+const GLITCH_STEP := 0.4
+## Recent positions, newest first: [position, age in seconds].
+var _history: Array = []
+var _peak := 0.0
 var _mat: ShaderMaterial
 var _trail_mesh := ImmediateMesh.new()
 var _trail: Array[Vector3] = []
@@ -92,17 +100,41 @@ func set_charge(c: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if not manual:
+		track(delta)
+
+
+## Takes the current position as the next sample of the motion.
+func track(delta: float) -> void:
 	if delta <= 0.0:
 		return
 	var p := global_position
-	if _has_last:
-		var v := (p - _last_pos) / delta
-		velocity = velocity.lerp(v, 0.6)
-	_last_pos = p
-	_has_last = true
-	if forced_velocity != Vector3.ZERO:
-		velocity = forced_velocity
+	last_position = p if _history.is_empty() else _history[0][0]
+	if p.distance_to(last_position) > GLITCH_STEP:
+		_history.clear()
+		last_position = p
+	for h in _history:
+		h[1] += delta
+	_history.push_front([p, 0.0])
+	while _history.size() > 2 and _history[-1][1] > HISTORY_SECONDS:
+		_history.pop_back()
+	velocity = _velocity_at(0)
+	# Fists slow down right before the hit, so force is the peak just before it.
+	_peak = 0.0
+	for i in _history.size() - 1:
+		_peak = maxf(_peak, _velocity_at(i).length())
 	_update_trail(p, delta)
+
+
+## Mean velocity over VELOCITY_SECONDS, ending at sample i.
+func _velocity_at(i: int) -> Vector3:
+	for j in range(i + 1, _history.size()):
+		var dt: float = _history[j][1] - _history[i][1]
+		if dt >= VELOCITY_SECONDS - 0.001:
+			return (_history[i][0] - _history[j][0]) / dt
+	if i == 0 and _history.size() > 1:
+		return (_history[0][0] - _history[-1][0]) / maxf(_history[-1][1], 0.001)
+	return Vector3.ZERO
 
 
 func _update_trail(p: Vector3, delta: float) -> void:
@@ -131,8 +163,9 @@ func _update_trail(p: Vector3, delta: float) -> void:
 	_trail_mesh.surface_end()
 
 
+## Peak speed of the last tenth of a second in m/s.
 func speed() -> float:
-	return velocity.length()
+	return _peak
 
 
 func rumble(strength: float, duration: float) -> void:

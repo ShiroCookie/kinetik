@@ -47,10 +47,19 @@ static func setup_buses() -> void:
 		AudioServer.add_bus(i)
 		AudioServer.set_bus_name(i, bus_name)
 		AudioServer.set_bus_send(i, "Master")
+	# Hits come from the side of the fist, but only slightly.
+	for side: Array in [["SfxL", -0.35], ["SfxR", 0.35]]:
+		var i := AudioServer.bus_count
+		AudioServer.add_bus(i)
+		AudioServer.set_bus_name(i, side[0])
+		AudioServer.set_bus_send(i, "Sfx")
+		var pan := AudioEffectPanner.new()
+		pan.pan = side[1]
+		AudioServer.add_bus_effect(i, pan)
 
 
 func apply_audio() -> void:
-	for entry: Array in [["Music", music, -1.0], ["Sfx", sfx, 0.0]]:
+	for entry: Array in [["Music", music, -4.0], ["Sfx", sfx, 0.0]]:
 		var i := AudioServer.get_bus_index(entry[0])
 		AudioServer.set_bus_mute(i, entry[1] == 0)
 		# 3 dB per step; 8 is the default loudness.

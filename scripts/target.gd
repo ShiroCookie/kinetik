@@ -8,6 +8,9 @@ extends Node3D
 var hand := "L"
 var kind := "jab"
 var hit_time := 0.0
+## Place at the hit moment and position one frame ago (for the hit test).
+var base := Vector3.ZERO
+var last_position := Vector3.ZERO
 var resolved := false
 var color := Fx.LEFT
 var _body: MeshInstance3D
@@ -104,9 +107,23 @@ func flight_time(remaining: float) -> float:
 	return remaining - 0.13 * tanh(remaining / 0.2)
 
 
-## How close a fist has to get to count as a hit.
-func reach() -> float:
-	return 0.27 if is_directional() else 0.22
+## Where the orb is when it should be hit, without the height of the player.
+## Hooks and uppercuts are hit in front of the chest: a hook swings around the
+## body and crosses the middle there, further out it would miss.
+static func hit_point(hand: String, kind: String) -> Vector3:
+	var side := -1.0 if hand == "L" else 1.0
+	match kind:
+		"hook":
+			return Vector3(side * 0.07, 0.0, -0.46)
+		"upper":
+			return Vector3(side * 0.16, 0.0, -0.44)
+	return Vector3(side * 0.22, 0.0, -0.55)
+
+
+## Moves the orb. remaining: seconds until the hit moment. speed: in m/s.
+func move_to(remaining: float, speed: float) -> void:
+	last_position = global_position
+	position = base + approach_offset(remaining) + Vector3(0, 0, -flight_time(remaining) * speed)
 
 
 ## A thin beam to the partner target: hit both at the same time.
@@ -128,13 +145,13 @@ func strike_side() -> Vector3:
 	return Vector3.BACK  # facing the player
 
 
-## The direction a good punch should travel: away from the bright side.
+## The direction a good punch travels (used by the autopilot).
 func wanted_direction() -> Vector3:
 	match kind:
 		"hook":
-			return Vector3(1.0 if hand == "L" else -1.0, 0, -0.6).normalized()
+			return Vector3(1.0 if hand == "L" else -1.0, 0, -0.35).normalized()
 		"upper":
-			return Vector3(0, 1, -0.5).normalized()
+			return Vector3(0, 1, -0.35).normalized()
 	return Vector3(0, 0, -1)
 
 

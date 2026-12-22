@@ -2,7 +2,7 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cmpg2t8ai442w"
+uid="uid://ifa3bhk6uqkj"
 path="res://.godot/imported/guard.wav-90ec34e60ab38aeee823c2adb9795c3c.sample"
 
 [deps]
@@ -21,4 +21,4 @@ edit/normalize=false
 edit/loop_mode=0
 edit/loop_begin=0
 edit/loop_end=-1
-compress/mode=2
+compress/mode=0
