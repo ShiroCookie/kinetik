@@ -4,6 +4,7 @@ extends RefCounted
 
 const PATH := "user://kinetik_settings.json"
 const LEVEL_NAMES := ["", "Leicht", "Normal", "Schwer", "Extrem"]
+const FOVEATION_NAMES := ["Aus", "Leicht", "Mittel", "Stark"]
 
 ## Volumes from 0 (off) to 10.
 var music := 8
@@ -22,6 +23,9 @@ var obstacle := "gate"
 var glove_lean := 15
 ## Mix pose walls into the dodging parts of a training.
 var poses := true
+## Foveated rendering, 0 (off) to 3 (strong): fewer details away from the point
+## you look at.
+var foveation := 0
 var path := PATH
 
 
@@ -41,6 +45,7 @@ func load_file(p_path := PATH) -> void:
 		obstacle = _choice(d, "obstacle", obstacle, Skins.OBSTACLES)
 		glove_lean = clampi(int(d.get("glove_lean", glove_lean)), -90, 90)
 		poses = bool(d.get("poses", poses))
+		foveation = clampi(int(d.get("foveation", foveation)), 0, 3)
 
 
 ## A saved choice, or the default if it no longer exists.
@@ -59,7 +64,7 @@ func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height,
-			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses}, " "))
+			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses, "foveation": foveation}, " "))
 
 
 ## Creates the audio buses once: Music and Sfx, both through a limiter so loud

@@ -140,6 +140,7 @@ func _setup_xr() -> void:
 		print("Kinetik: kein VR-Headset gefunden, Desktop-Modus")
 		return
 	desktop = false
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# The headset paces frames, so the monitor's vsync must not slow us down.
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	get_viewport().use_xr = true
@@ -149,7 +150,28 @@ func _setup_xr() -> void:
 	xr_interface.session_visible.connect(func(): _xr_focused = false)
 	xr_interface.session_visible.connect(_pause)
 	xr_interface.session_stopping.connect(_pause)
+	apply_foveation()
 	print("Kinetik: OpenXR aktiv")
+
+
+## Foveated rendering. The Mobile renderer needs the VRS mode for it, the level
+## alone does nothing. Follows the eyes if the headset can track them.
+func apply_foveation() -> void:
+	if desktop or autotest:
+		return
+	xr_interface.foveation_level = settings.foveation
+	get_viewport().vrs_mode = Viewport.VRS_XR if settings.foveation > 0 else Viewport.VRS_DISABLED
+
+
+## Time the graphics chip needs per frame, and what this headset can do.
+func graphics_info() -> String:
+	var info := "GPU %.1f ms von %.1f" % [RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
+			1000.0 / Engine.physics_ticks_per_second]
+	if desktop or autotest:
+		return info
+	if not xr_interface.is_foveation_supported():
+		return info + "\nFoveated: geht hier nicht"
+	return info + ("\nfolgt dem Blick" if xr_interface.is_eye_gaze_interaction_supported() else "\nfeste Mitte")
 
 
 ## Ask the headset for the best refresh rate: at least 72 Hz, 90 Hz preferred
@@ -528,6 +550,8 @@ func _process(delta: float) -> void:
 			print("TEST skip")
 	if menus.page == "main":
 		menus.fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	elif menus.page == "settings":
+		menus.graphics_label.text = graphics_info()
 	if shot_dir != "":
 		_shots()
 	if desktop:
