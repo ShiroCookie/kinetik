@@ -41,6 +41,7 @@ var aims := {}
 var pointers := {}
 var menus: Menus
 var driver: DriverTune
+var bench: Benchmark
 var settings := Settings.new()
 var version := {"build": 0, "commit": "dev"}
 var _update_url := ""
@@ -130,6 +131,9 @@ func _ready() -> void:
 	add_child(driver)
 	driver.setup(self)
 	var again := driver.boot()
+	bench = Benchmark.new()
+	add_child(bench)
+	bench.setup(self)
 	menus = Menus.new()
 	add_child(menus)
 	menus.setup(self)
@@ -163,7 +167,11 @@ func _ready() -> void:
 		_autotest_queue.append(func(): _start_session("Test Kombis", [{"track": mains[1], "mode": "kombi", "intensity": 4}], {"seed": 7}))
 		_autotest_queue.append(func(): _start_session("Test Posen", [{"track": mains[0], "mode": "posen", "intensity": 3}], {"seed": 7}))
 		_test_menus()
+		await bench.test()
 		start_workout(10)
+	elif "--messlauf" in args:
+		# In the headset as soon as it is worn.
+		(get_tree().process_frame if desktop else xr_interface.session_focussed).connect(bench.start, CONNECT_ONE_SHOT)
 
 
 func _setup_xr() -> void:
@@ -414,6 +422,9 @@ func _update_preview() -> void:
 
 
 func _pause() -> void:
+	if bench.game:
+		bench.stop()
+		return
 	if game == null or game.paused or game.done:
 		return
 	game.set_paused(true)
@@ -765,7 +776,7 @@ func _test_menus() -> void:
 		else:
 			open_page(page)
 		for b in menus.buttons.duplicate():
-			if page != "main" and b.is_visible_in_tree() and not b.text in ["Zurück", "START"] and not b.text in Menus.TABS:
+			if page != "main" and b.is_visible_in_tree() and not b.text in ["Zurück", "START", Benchmark.BUTTON] and not b.text in Menus.TABS:
 				b.pressed.emit()
 	menus.rebuild()
 	var fresh := Settings.new()
@@ -867,7 +878,7 @@ func _process(delta: float) -> void:
 	_update_triggers()
 	if game == null:
 		_update_preview()
-	if xr_interface and not desktop and not autotest:
+	if xr_interface and not desktop and not autotest and bench.game == null:
 		_watch_framerate(delta)
 	if _update_http and _update_http.get_http_client_status() == HTTPClient.STATUS_BODY:
 		var total := _update_http.get_body_size()

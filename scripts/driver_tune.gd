@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 		_confirm()
 	if _time < 0.0:
 		return
-	if main.game:
+	if main.game and main.game != main.bench.game:
 		# Somebody would rather play.
 		_time = -1.0
 		message = ""
@@ -141,7 +141,16 @@ func _process(delta: float) -> void:
 		return
 	# Only counts while the headset is worn.
 	if not main.desktop and not main._xr_focused:
+		if main.bench.game:
+			# Once more from the start when it is back on.
+			main.bench.clear()
+			_samples.clear()
+			_time = 0.0
 		return
+	if main.bench.game == null:
+		# With an empty arena the answer could be another one: tiles pay off when
+		# many things are drawn on top of each other.
+		main.bench.play(Benchmark.PARTS[1])
 	_time += delta
 	main.menus.visible = false
 	_show(true)
@@ -155,6 +164,7 @@ func _process(delta: float) -> void:
 		_show(false)
 		_samples.sort()
 		_done(_samples[_samples.size() / 2])
+		main.bench.clear()
 
 
 func _done(ms: float) -> void:
