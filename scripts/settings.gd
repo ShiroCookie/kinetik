@@ -45,6 +45,8 @@ var weave := true
 var lengths := 1
 ## Combination blocks in the trainings.
 var combos := true
+## Mix a bit more of the weakest punch into the maps, see Technique.
+var focus := true
 ## Language of the texts and of the announcements ("" = none).
 var language := "de"
 var coach := "en"
@@ -99,6 +101,7 @@ func load_file(p_path := PATH) -> void:
 		weave = bool(d.get("weave", weave))
 		lengths = clampi(int(d.get("lengths", lengths)), 0, LENGTHS.size() - 1)
 		combos = bool(d.get("combos", combos))
+		focus = bool(d.get("focus", focus))
 		language = _choice(d, "language", language, Lang.NAMES)
 		coach = _choice(d, "coach", coach, {"": 0, "en": 0, "de": 0})
 		voice = clampi(int(d.get("voice", voice)), 0, 10)
@@ -166,7 +169,7 @@ func save() -> void:
 	if f:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height,
 			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "power": power, "weave": weave, "lengths": lengths,
-			"combos": combos, "world": world, "language": language, "coach": coach, "voice": voice,
+			"combos": combos, "focus": focus, "world": world, "language": language, "coach": coach, "voice": voice,
 			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses_wanted": poses, "foveation": foveation,
 			"resolution": resolution, "msaa": smoothing, "refresh": refresh,
 			"tiles": tiles, "tiles_sure": tiles_sure, "tiles_test": tiles_test, "tiles_result": tiles_result}, " "))

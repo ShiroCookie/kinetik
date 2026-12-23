@@ -59,6 +59,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Kraftschlag:** Alle 8 bis 12 Takte kommt in vollen Songteilen ein einzelnes, gepanzertes Ziel mit zwei Schlägen Pause davor und danach. Holst du aus und triffst hart genug (je nach Stufe 11 bis 16 km/h), platzt es. War es zu schwach, bekommt die Panzerung Risse und zählt trotzdem als Treffer. Noch härter zu schlagen bringt nichts, das schont die Ellenbogen. Die Hände wechseln sich ab.
 - **Pendeln:** Beim Ausweichen und im Mix läuft manchmal zwei Takte lang ein leuchtendes Seil durch die Mitte. Du tauchst im Takt darunter durch von Seite zu Seite und schlägst außen einmal locker. Geprüft wird nur der Kopf: Es reicht, die Augen in der Mitte unter das Seil zu bringen, etwa ein Zehntel der Körpergröße tiefer.
 - **Finale:** Am Ende jeder Runde landet ein großer Orb vor dir. Du hämmerst mit beiden Fäusten darauf ein, er bekommt mit jedem Treffer mehr Risse und platzt mit dem letzten Schlag oder dem letzten Takt. Verlieren kannst du dabei nichts, Treffer geben Extrapunkte. Nach der letzten Runde fällt es größer aus. Aufwärmen und Cool-down enden ruhig.
+- **Technik:** Das Spiel merkt sich je Hand, wie sauber Geraden, Haken und Aufwärtshaken sitzen und wie nah sie am Takt sind. Nach dem Training gibt es genau einen Tipp, zum Beispiel „Linker Haken: 60 % sauber. Hol weiter von der Seite aus.“ Dein schwächster Schlag kommt in den nächsten Runden etwas öfter vor, das steht dann als „Fokus“ im Countdown (abschaltbar, nie in der Tages-Challenge). Schläge genau im Takt geben ein paar Extrapunkte und einen leisen Zusatzton.
 - **Auswertung:** Rang von S bis D, härtester Schlag in km/h und Rekorde.
 - **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Statt der Berge gibt es auch eine Stadt und das Weltall mit Planet und Asteroiden. Voreingestellt wechselt die Umgebung mit dem Modus, in den Einstellungen kannst du eine fest wählen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
 - **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden.
@@ -136,6 +137,12 @@ SteamVR rechnet Spiele auf der Frame standardmäßig mit 1728×1728 Pixeln je Au
 Auf der Steam Frame misst **Treiber → Testen**, ob der Grafiktreiber in Kacheln schneller zeichnet,
 und merkt sich die bessere Art. Das Spiel startet dafür ein- oder zweimal neu.
 
+**Messlauf → Starten** zeigt eine Minute lang immer dieselben Szenen (Berge, Stadt, Weltall, Finale),
+die sich selbst spielen. Danach steht je Szene da, wie lange Grafikchip, Prozessor und Skripte
+brauchen und wie oft es ruckelt, dazu der Vergleich mit dem letzten Lauf. Die letzten zehn Läufe
+liegen als `messlauf.txt` im Benutzerordner. Vergleiche nur Läufe mit gleichem Leistungsprofil in
+SteamVR: Taktet der Chip niedriger, dauert dasselbe Bild länger.
+
 Auf dem PC lassen „Schön“ und „Ausgewogen“ die Auflösung bei SteamVR. „Sparsam“ bittet
 das Headset zusätzlich um niedrigere Taktraten, falls es das unterstützt. Den Verbrauch in
 Watt zeigt SteamVR an: im Schnellzugriff unter **Leistung** → VR-Einstellungen →
@@ -175,6 +182,7 @@ scripts/hud.gd          Anzeigetafeln links und rechts der Bahn
 scripts/game.gd         Ein laufender Block: Spawning, Treffer, Ausweichen, HUD
 scripts/finale.gd       Großer Orb am Ende einer Runde
 scripts/map_gen.gd      Erzeugt Beat-Maps je Modus und Intensität
+scripts/technique.gd    Technik: sauber oder nicht, Takt, Tipp und Fokus-Schlag
 scripts/stats_store.gd  Statistik: Sitzungen, Serie, Wochenziel, 7-Tage-Verlauf
 scripts/skins.gd        Auswahl an Handschuhen, Orbs und Hindernissen samt Materialien
 scripts/target.gd       Ziel mit Trefferseite
@@ -191,6 +199,7 @@ scripts/punch_button.gd Menü-Button zum Draufschlagen
 scripts/panel_button.gd Flacher Button auf einer Tafel, nur per Strahl
 scripts/lang.gd         Englische Texte
 scripts/coach.gd        Ansagen
+scripts/benchmark.gd    Messlauf: feste Szenen, Messwerte, Ergebnisseite (Start auch mit `-- --messlauf`)
 scripts/panel_slider.gd Schieberegler auf einer Tafel
 scripts/pointer.gd      Strahl vom Controller zum Menü
 shaders/                Materialien, Barrieren und Bodenraster
@@ -234,6 +243,10 @@ godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotes
 Aufwärtshaken und Bewegungen in der Deckung mit Tracking-Rauschen und prüft, ob die
 Treffererkennung richtig entscheidet. Dazu kommen der Kraftschlag (hart, zu schwach, falsche
 Hand), das Pendeln für kleine und große Menschen und die Abstände in allen Beat-Maps.
+
+### Takt-Test
+`godot --headless --xr-mode off -s tools/timing_test.gd` simuliert pünktliche, zu frühe und
+zu späte Schläge und prüft, welcher Tipp dabei herauskommt.
 
 ### Aufwärm- und Cool-down-Test
 `godot --headless --xr-mode off -s tools/calm_test.gd` erzeugt viele Aufwärm- und

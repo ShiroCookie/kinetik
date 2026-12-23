@@ -85,6 +85,7 @@ func _build() -> void:
 	_build_look()
 	_build_pause()
 	_build_results()
+	main.bench.build_page(self)
 	for p: Node3D in _pages.values():
 		p.visible = false
 
@@ -403,7 +404,7 @@ func _build_settings() -> void:
 			_refresh_lengths())
 	_switches(t, 2, "", [["Ausweichen", "dodging"], ["Kniebeugen", "squats"], ["Pendeln", "weave"]])
 	_switches(t, 3, "", [["Posen", "poses"], ["Deckung", "guards"], ["Kraftschlag", "power"]])
-	_switches(t, 4, "Verlauf", [["Passt sich an", "adaptive"], ["Kombis", "combos"]])
+	_switches(t, 4, "Verlauf", [["Adaptiv", "adaptive"], ["Kombis", "combos"], ["Fokus", "focus"]])
 
 	t = _tab_nodes["Ton"]
 	_slider(t, 0, "Musik", [0, 10, 1], func(): return set.music, func(v: float): set.music = roundi(v), func(v: float): return "%d" % v)
@@ -448,10 +449,12 @@ func _build_settings() -> void:
 				main.driver.start_test()
 			else:
 				main.driver.turn_off())
+	_row_name(t, 3, "Messlauf")
+	_chip(t, Benchmark.BUTTON, Vector2(1.87, 0.17), Fx.WARN, Vector2(0.44, ROWS[3]), func(): main.bench.start())
 	_text(t, "Schön: glatte Kanten und 90 Hz, braucht am meisten Strom.\nAusgewogen: genauso scharf, etwas gröbere Kanten, 72 Hz.\nSparsam: weniger Pixel, die SteamVR hochrechnet, und\nam Rand des Blickfelds gröber.",
-		46, Fx.TEXT, Vector3(0, 0.09, 0), 0.0018)
+		46, Fx.TEXT, Vector3(0, 0.2, 0), 0.0018)
 	if not main.driver.available():
-		_text(t, "Alles einzeln: siehe Grafik. Den Verbrauch in Watt zeigt\ndie Leistungsanzeige von SteamVR.", 46, Fx.MUTED, Vector3(0, -0.34, 0), 0.0018)
+		_text(t, "Alles einzeln: siehe Grafik. Den Verbrauch in Watt zeigt\ndie Leistungsanzeige von SteamVR.", 46, Fx.MUTED, Vector3(0, -0.38, 0), 0.0018)
 
 	_note = _text(board, "", 46, Fx.TEXT, Vector3(0, -0.66, 0), 0.0018)
 	_text(board, TIP, 46, Fx.MUTED, Vector3(0, -0.95, 0), 0.0018)
@@ -522,11 +525,11 @@ func _choices(parent: Node3D, row: int, text: String, options: Array, read: Call
 		_updaters.append(func(): b.selected = read.call() == value)
 
 
-## A row of on/off buttons. options: [[text, name of the setting], …]. Three
-## need the whole width, so there is no room for a name.
+## A row of on/off buttons. options: [[text, name of the setting], …].
+## Without a name they get the whole width.
 func _switches(parent: Node3D, row: int, text: String, options: Array) -> void:
 	_row_name(parent, row, text)
-	var left := -1.38 if options.size() > 2 else -0.52
+	var left := -1.38 if text == "" else -0.52
 	var w := (1.4 - left) / options.size()
 	for i in options.size():
 		var key: String = options[i][1]
@@ -681,7 +684,8 @@ func _build_results() -> void:
 
 
 ## t: totals of the session. best_before: record before this session.
-func fill_results(kind: String, t: Dictionary, best_before: int) -> void:
+## tip: see Technique.tip().
+func fill_results(kind: String, t: Dictionary, best_before: int, tip := "") -> void:
 	var store: StatsStore = main.store
 	_clear(_results_panel)
 	var rank := StatsStore.rank(t)
@@ -711,6 +715,10 @@ func fill_results(kind: String, t: Dictionary, best_before: int) -> void:
 		var special: bool = tiles[i][1] == "NEUER REKORD!"
 		_text(_results_panel, tiles[i][0], 92, Fx.WARN if special else Color.WHITE, pos, 0.0018)
 		_text(_results_panel, tiles[i][1], 50, Fx.WARN if special else Fx.MUTED, pos + Vector3(0, -0.14, 0), 0.0018)
+	if tip != "":
+		# One thing to take along; days in a row and the week are in the main menu.
+		_text(_results_panel, tip, 56, Fx.GOOD, Vector3(0.38, -0.51, 0), 0.0018)
+		return
 	_text(_results_panel, tr("%d %s in Folge  ·  Woche: %d / %d Min") % [store.streak(), tr("Tag") if store.streak() == 1 else tr("Tage"),
 		int(store.week_minutes()), store.weekly_goal_min], 50, Fx.TEXT, Vector3(0.38, -0.57, 0), 0.0018)
 

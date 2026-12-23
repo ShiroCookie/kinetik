@@ -41,7 +41,7 @@ func setup(mode: String, h: float) -> void:
 	# These place themselves in the world, so they are not scaled.
 	Fx.shatter(self, PLACE, Fx.LEFT, Vector3.FORWARD, 0.2)
 	var words := ""
-	for w: String in ["PERFEKT", "GUT", "ANDERE HAND", "GERADE!", "VON DER SEITE!", "VON UNTEN!", "WUMMS!", "MEHR SCHWUNG!", "TIEFER!",
+	for w: String in ["PERFEKT", "GUT", "ANDERE HAND", "GERADE!", "VON DER SEITE!", "VON UNTEN!", "IM TAKT", "WUMMS!", "MEHR SCHWUNG!", "TIEFER!",
 			"UNTER DEM SEIL DURCH!", "KRAFTSCHLAG", "PENDELN", "Ausholen und einmal richtig fest", "Unter dem Seil von Seite zu Seite"]:
 		words += tr(w)
 	for size: int in [72, 100, 150]:

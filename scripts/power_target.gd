@@ -118,6 +118,9 @@ func try_hit(game: Game, fist: Hand) -> bool:
 	s["perfect" if burst else "ok"] += 1
 	s["score"] += (POINTS if burst else CRACK_POINTS) * game._multiplier()
 	s["top_speed"] = maxf(s["top_speed"], _best)
+	# Too weak is not a mistake in the technique. The time does not count: a hard
+	# swing is noticed later than a quick jab.
+	game.technique.counts[hand + "_" + kind]["clean" if burst or _clean else ("direction" if fist.side == hand else "hand")] += 1
 	if burst:
 		s["powers_ok"] += 1
 		Fx.popup(game, global_position, tr("WUMMS!") + "\n%d km/h" % roundi(_best * 3.6), color.lightened(0.3), 100)

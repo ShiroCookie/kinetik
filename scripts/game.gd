@@ -11,6 +11,8 @@ const SPAWN_Z := -16.0
 ## Where targets are when they should be hit (in front of the player).
 const HIT_Z := -0.55
 const LEAD_IN := 3.0
+## Extra points for a clean punch right on the beat.
+const BEAT_POINTS := 50
 
 var main: Node  # main.gd
 var map: Dictionary = {}
@@ -58,6 +60,9 @@ var _count := 99
 var _boost := 0.0
 var _latency := 0.0
 var _stream: AudioStreamSynchronized
+## How the punches land, see Technique. focus: the punch to practise, "" = none.
+var technique := Technique.new()
+var focus := ""
 
 var stats := {
 	"title": "",
@@ -94,7 +99,8 @@ var stats := {
 ## track: an entry of music/tracks.json. info: a line shown before the start,
 ## e.g. "Block 2 / 6". lead_in: seconds of countdown before the music.
 ## options: "adaptive" (bool), "without" (see MapGen.generate()),
-## "modifier" (see MapGen.MODIFIERS), "seed", "grand" (bool): a bigger finale.
+## "modifier" (see MapGen.MODIFIERS), "seed", "grand" (bool): a bigger finale,
+## "focus": a punch of Technique.NAMES to practise.
 func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info := "", lead_in := LEAD_IN, options := {}) -> void:
 	main = p_main
 	mode = p_mode
@@ -118,6 +124,12 @@ func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info
 		finale.setup(self, track, options.get("grand", false))
 		for i: int in _maps:
 			_maps[i] = finale.trim(_maps[i])
+	if options.get("focus", "") != "":
+		for i: int in _maps:
+			var more := Technique.practise(_maps[i], options["focus"])
+			if more != _maps[i]:
+				_maps[i] = more
+				focus = options["focus"]
 	events = _maps[level]
 	length = float(track["length"])
 	stats["title"] = "%s · %s" % [track["title"], tr(MapGen.MODE_NAMES[mode])]
@@ -447,9 +459,15 @@ func _try_hit(target: Target, hand: Hand) -> bool:
 	var texts := {"perfect": "PERFEKT", "good": "GUT", "ok": hit["hint"]}
 	var colors := {"perfect": target.color, "good": Fx.GOOD, "ok": Fx.MUTED}
 	var text: String = tr(texts[rating])
+	var on_beat := technique.hit(target.hand, target.kind, rating != "ok", hand.side == target.hand, song_time - target.hit_time, spd)
+	if on_beat and calm == null:
+		stats["score"] += BEAT_POINTS * _multiplier()
+		sounds.note(song_time, 2, -21.0, hand.side)
+		if technique.praise_now(song_time):
+			text += "\n" + tr("IM TAKT")
 	# A new hardest punch of this block gets its speed shown.
 	if spd > float(stats["top_speed"]):
-		if stats["max_combo"] > 8 and spd > 3.0:
+		if stats["max_combo"] > 8 and spd > 3.0 and not "\n" in text:
 			text += "\n%d km/h" % roundi(spd * 3.6)
 		stats["top_speed"] = spd
 	Fx.popup(self, target.global_position, text, colors[rating])
@@ -462,6 +480,7 @@ func _try_hit(target: Target, hand: Hand) -> bool:
 
 
 func _miss(target: Target) -> void:
+	technique.miss(target.hand, target.kind)
 	stats["missed"] += 1
 	_seen += 1
 	stats["combo"] = 0
@@ -616,8 +635,12 @@ func _update_hud() -> void:
 		if n != _count and n <= 3:
 			sounds.countdown(false)
 		_count = n
+		var lines: PackedStringArray = []
 		if block_info != "":
-			next_label.text = tr("%s\nAls Nächstes: %s") % [block_info, stats["title"]]
+			lines.append(tr("%s\nAls Nächstes: %s") % [block_info, stats["title"]])
+		if focus != "":
+			lines.append(tr("Fokus: %s") % tr(Technique.NAMES[focus]))
+		next_label.text = "\n".join(lines)
 	elif song_time < 0.8:
 		big.text = "LOS!"
 		if _count != 0:

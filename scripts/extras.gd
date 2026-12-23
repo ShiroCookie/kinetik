@@ -60,7 +60,10 @@ static func add_bar(events: Array, what: Dictionary, t0: float, beat: float, int
 		"power":
 			var other := "R" if what["side"] == "L" else "L"
 			if intensity >= 3:
-				events.append(MapGen._punch(t0, other, "jab", 0.0))
+				var lead := MapGen._punch(t0, other, "jab", 0.0)
+				# An extra entry: Technique leaves this one alone.
+				lead["lead"] = true
+				events.append(lead)
 			# Two beats to wind up, two beats to recover.
 			var e := MapGen._punch(t0 + 2.0 * beat, what["side"], what["kind"], 0.0)
 			e["power"] = true

@@ -41,6 +41,7 @@ var aims := {}
 var pointers := {}
 var menus: Menus
 var driver: DriverTune
+var bench: Benchmark
 var settings := Settings.new()
 var version := {"build": 0, "commit": "dev"}
 var _update_url := ""
@@ -130,6 +131,9 @@ func _ready() -> void:
 	add_child(driver)
 	driver.setup(self)
 	var again := driver.boot()
+	bench = Benchmark.new()
+	add_child(bench)
+	bench.setup(self)
 	menus = Menus.new()
 	add_child(menus)
 	menus.setup(self)
@@ -163,7 +167,13 @@ func _ready() -> void:
 		_autotest_queue.append(func(): _start_session("Test Kombis", [{"track": mains[1], "mode": "kombi", "intensity": 4}], {"seed": 7}))
 		_autotest_queue.append(func(): _start_session("Test Posen", [{"track": mains[0], "mode": "posen", "intensity": 3}], {"seed": 7}))
 		_test_menus()
+		# A weak punch from last time, so the workout is played with a focus.
+		store.technique = {"L_hook": [40.0, 24.0]}
+		await bench.test()
 		start_workout(10)
+	elif "--messlauf" in args:
+		# In the headset as soon as it is worn.
+		(get_tree().process_frame if desktop else xr_interface.session_focussed).connect(bench.start, CONNECT_ONE_SHOT)
 
 
 func _setup_xr() -> void:
@@ -414,6 +424,9 @@ func _update_preview() -> void:
 
 
 func _pause() -> void:
+	if bench.game:
+		bench.stop()
+		return
 	if game == null or game.paused or game.done:
 		return
 	game.set_paused(true)
@@ -583,7 +596,8 @@ func repeat_session() -> void:
 
 ## blocks: [{track, mode, intensity}]. options: see Game.start().
 func _start_session(kind: String, blocks: Array, options := {}) -> void:
-	session = {"kind": kind, "blocks": blocks, "options": options, "index": 0, "totals": {}, "carry": 0}
+	session = {"kind": kind, "blocks": blocks, "options": options, "index": 0, "totals": {}, "carry": 0,
+		"technique": Technique.new(), "before": store.technique.duplicate(true)}
 	menu_music.stop()
 	_preview = {}
 	if not desktop and not autotest:
@@ -623,12 +637,24 @@ func _start_block() -> void:
 		coach.say(b["mode"])
 	# The last block before the cool-down or the end gets the biggest finale.
 	var last: bool = idx + 1 >= blocks.size() or blocks[idx + 1]["mode"] == "cooldown"
-	game.start(self, b["track"], b["mode"], intensity, info, lead, session["options"].merged({"grand": last}))
+	game.start(self, b["track"], b["mode"], intensity, info, lead, session["options"].merged({"grand": last, "focus": _focus(b["mode"])}))
 	game.finished.connect(_on_block_finished)
+
+
+## The punch to practise in the next block. The challenge stays the same for everybody.
+func _focus(mode: String) -> String:
+	if not settings.focus or mode in ["warmup", "cooldown"] or session["options"].get("modifier", "") != "":
+		return ""
+	return Technique.weakest(store.technique)
 
 
 func _on_block_finished(stats: Dictionary) -> void:
 	print("RESULT ", JSON.stringify(stats))
+	# Warm-up punches are meant to be light, they say nothing about technique.
+	if game.calm == null:
+		print("TECHNIK focus=", game.focus, " ", JSON.stringify(game.technique.short()))
+		session["technique"].add(game.technique)
+		store.learn(game.technique)
 	if autotest and game.finale and game.finale.active:
 		# The autopilot bursts it in time, without punches it bursts at the end.
 		var f := game.finale
@@ -671,7 +697,7 @@ func _finish_session() -> void:
 		open_page("main")
 		return
 	open_page("results")
-	menus.fill_results(kind, t, best_before)
+	menus.fill_results(kind, t, best_before, session["technique"].tip(session["before"]) if session.has("technique") else "")
 	print("SESSION %s blocks=%d minutes=%.1f streak=%d week=%.1f saved=%d" % [
 		kind, session["blocks"].size(), t["seconds"] / 60.0, store.streak(), store.week_minutes(), store.sessions.size()])
 	if autotest and shot_dir == "":
@@ -757,6 +783,7 @@ func _test_menus() -> void:
 			spoken = spoken and ResourceLoader.exists(Coach.PATH % [l, id])
 	print("TEST voice ok=", spoken)
 	_test_presets()
+	_test_technique()
 	_test_english()
 	for page: String in ["look", "Körper", "Training", "Ton", "Grafik", "Akku", "free", "main"]:
 		if page in Menus.TABS:
@@ -765,7 +792,7 @@ func _test_menus() -> void:
 		else:
 			open_page(page)
 		for b in menus.buttons.duplicate():
-			if page != "main" and b.is_visible_in_tree() and not b.text in ["Zurück", "START"] and not b.text in Menus.TABS:
+			if page != "main" and b.is_visible_in_tree() and not b.text in ["Zurück", "START", Benchmark.BUTTON] and not b.text in Menus.TABS:
 				b.pressed.emit()
 	menus.rebuild()
 	var fresh := Settings.new()
@@ -807,6 +834,120 @@ func _test_presets() -> void:
 		and DriverTune.decide(false, 3.0, false, true) == "measure" and DriverTune.decide(true, 0.0, false, true) == "")
 
 
+## A made-up player: [clean, wrong direction, wrong hand, missed] per punch, all
+## others are fine. off, spread: seconds off the beat.
+func _made_up(punches: Dictionary, off := 0.0, spread := 0.02, usual := [20, 1, 0, 0]) -> Technique:
+	var t := Technique.new()
+	for id: String in Technique.NAMES:
+		var n: Array = punches.get(id, usual)
+		for i: int in n[0]:
+			t.hit(id[0], id.substr(2), true, true, off + (spread if i % 2 == 0 else -spread) - Technique.REACH / 5.0, 5.0)
+		for i: int in n[1]:
+			t.hit(id[0], id.substr(2), false, true, 0.0, 5.0)
+		for i: int in n[2]:
+			t.hit(id[0], id.substr(2), false, false, 0.0, 5.0)
+		for i: int in n[3]:
+			t.miss(id[0], id.substr(2))
+	return t
+
+
+## Autotest: the tip after a session, and the punch to practise in the maps.
+func _test_technique() -> void:
+	var weak := _made_up({"L_hook": [12, 6, 1, 1]})
+	var tips := {
+		"weak hook": [weak.tip(), "Linker Haken: 60 % sauber.\nHol weiter von der Seite aus."],
+		"other hand": [_made_up({"R_upper": [12, 0, 8, 0]}).tip(), "Rechter Aufwärtshaken: 60 % sauber.\nOrange Ziele gehören der rechten Faust."],
+		"few clean": [_made_up({"L_hook": [6, 14, 0, 0]}).tip(), "Linker Haken:\nHol weiter von der Seite aus."],
+		"early": [_made_up({}, -0.08).tip(), "Du schlägst eher früh.\nWarte auf den Takt."],
+		"early, misses": [_made_up({"R_jab": [12, 0, 0, 8]}, -0.08).tip(), "Du schlägst eher früh.\nWarte auf den Takt."],
+		"late": [_made_up({}, 0.1, 0.05).tip(), "Du schlägst eher spät.\nSchlag einen Tick früher los."],
+		"a bit early": [_made_up({"R_hook": [30, 0, 0, 0]}, -0.04).tip(), "Dein stärkster Schlag:\nrechter Haken, 100 % sauber"],
+		"no habit": [_made_up({"R_hook": [30, 0, 0, 0]}, 0.07, 0.09).tip(), "Dein stärkster Schlag:\nrechter Haken, 100 % sauber"],
+		"too little": [_made_up({"L_hook": [1, 5, 0, 0]}, 0.0, 0.0, [1, 0, 0, 0]).tip(), ""],
+		"nobody": [_made_up({}, 0.0, 0.0, [0, 0, 0, 20]).tip(), ""],
+		"better": [_made_up({"L_hook": [15, 5, 0, 0]}).tip({"L_hook": [40.0, 24.0]}), "Linker Haken: 75 % sauber statt 60 %.\nWeiter so!"],
+	}
+	var right := true
+	for id: String in tips:
+		if tips[id][0] != tips[id][1]:
+			right = false
+			print("  tip ", id, ": ", tips[id][0])
+	# Everything fits next to the rank, in both languages.
+	var widest := 0.0
+	for l: String in Lang.NAMES:
+		Lang.setup(l)
+		for id: String in Technique.NAMES:
+			for n: Array in [[12, 6, 1, 1], [12, 1, 6, 1], [12, 1, 1, 6], [40, 0, 0, 0]]:
+				for line in (_made_up({id: n}).tip() + "\n" + _made_up({id: [15, 5, 0, 0]}).tip({id: [40.0, 24.0]})).split("\n"):
+					widest = maxf(widest, ThemeDB.fallback_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 56).x * 0.0018)
+	Lang.setup("de")
+	print("TEST tip ok=", right and widest < 2.5, " widest=%.2f" % widest)
+
+	# The practised punch in every song, mode and level.
+	var fine := true
+	var most := 0
+	for track: Dictionary in _tracks_with_role("main"):
+		for m: String in Menus.FREE_MODES:
+			for l in [1, 2, 3, 4]:
+				var map := MapGen.generate(track, m, l, 7)
+				for id: String in Technique.NAMES:
+					var before := map.duplicate(true)
+					var after := Technique.practise(map, id)
+					var normal := 0
+					var extra := 0
+					fine = fine and map == before and after.size() == map.size()
+					for i in map.size():
+						var a: Dictionary = map[i]
+						var b: Dictionary = after[i]
+						normal += 1 if a["type"] == "punch" and "%s_%s" % [a["hand"], a["kind"]] == id else 0
+						if a != b:
+							extra += 1
+							# Same moment and same hand, so gaps and balance stay.
+							fine = fine and a["t"] == b["t"] and a["hand"] == b["hand"] and not a.has("group") and b["hand"] + "_" + b["kind"] == id
+					fine = fine and extra <= maxi(Technique.AT_LEAST, ceili(normal * 0.25)) and (m != "kombi" or extra == 0)
+					most = maxi(most, extra)
+	print("TEST focus ok=", fine and most > 5, " most=", most)
+
+	# The challenge ignores the weakest punch, a workout does not. The switch works.
+	var old := store.technique
+	store.technique = {"L_hook": [20.0, 10.0]}
+	session = {"options": {"modifier": challenge()["modifier"]}}
+	var same := _focus("mix") == ""
+	session = {"options": {}}
+	same = same and _focus("mix") == "L_hook" and _focus("warmup") == "" and _focus("cooldown") == ""
+	settings.focus = false
+	same = same and _focus("mix") == ""
+	settings.focus = true
+	print("TEST challenge ok=", same)
+
+	# Statistics: older and damaged files load, new punches push out the old ones.
+	var s := StatsStore.new()
+	var path := "user://kinetik_stats_old_test.json"
+	var loads := true
+	for text: String in ['{"weekly_goal_min": 90, "plan_step": 2, "sessions": []}',
+			'{"weekly_goal_min": 90, "sessions": [], "technique": {"L_hook": [9], "R_jab": "x", "new": [1, 1], "L_jab": [5, 9]}}',
+			'{"weekly_goal_min": 90, "sessions": [], "technique": 3}']:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+		s = StatsStore.new()
+		s.load_file(path)
+		loads = loads and s.weekly_goal_min == 90 and s.technique.is_empty()
+	s.learn(weak)
+	loads = loads and Technique.weakest(s.technique) == "L_hook"
+	s.save()
+	var again := StatsStore.new()
+	again.load_file(path)
+	loads = loads and again.technique == s.technique
+	for i in 3:
+		again.learn(_made_up({}))
+	loads = loads and Technique.weakest(again.technique) == "" and again.technique["L_hook"][0] <= StatsStore.MEMORY
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	print("TEST memory ok=", loads)
+	session = {}
+	store.technique = old
+
+
 ## Autotest: nothing on the menu pages may stay German.
 func _test_english() -> void:
 	var german: Array[String] = []
@@ -815,7 +956,7 @@ func _test_english() -> void:
 	for page: String in ["main", "free", "settings", "look"]:
 		open_page(page)
 	menus.fill_results("Tiefgang · Rhythmus · Schwer", {"perfect": 1, "good": 0, "ok": 0, "score": 1, "punches": 1, "kcal": 1.0,
-		"max_combo": 1, "dodges": 0, "obstacles": 0, "top_speed": 1.0, "seconds": 60.0}, 0)
+		"max_combo": 1, "dodges": 0, "obstacles": 0, "top_speed": 1.0, "seconds": 60.0}, 0, _made_up({"L_upper": [12, 0, 8, 0]}).tip())
 	var words := RegEx.create_from_string("[äöüßÄÖÜ]|\\b(Min|von|und|in Folge|Tage?|Woche|Stufe|Leicht|Schwer|An|Aus|noch|nicht)\\b")
 	# The pages from before the change are still there until the next frame.
 	var labels := []
@@ -867,7 +1008,7 @@ func _process(delta: float) -> void:
 	_update_triggers()
 	if game == null:
 		_update_preview()
-	if xr_interface and not desktop and not autotest:
+	if xr_interface and not desktop and not autotest and bench.game == null:
 		_watch_framerate(delta)
 	if _update_http and _update_http.get_http_client_status() == HTTPClient.STATUS_BODY:
 		var total := _update_http.get_body_size()
@@ -1172,7 +1313,7 @@ func _shots() -> void:
 			_menu_camera()
 			session = {"kind": "Workout 20", "blocks": [], "options": {}, "totals": {"perfect": 512, "good": 48, "ok": 9, "score": 684300,
 				"punches": 590, "squats": 61, "kcal": 163.0, "max_combo": 214, "dodges": 88, "obstacles": 92, "guards": 12, "guards_ok": 12,
-				"top_speed": 8.7, "seconds": 1210.0}}
+				"top_speed": 8.7, "seconds": 1210.0}, "technique": _made_up({"L_hook": [12, 7, 1, 0]}), "before": {}}
 			_finish_session()
 		elif _frames == 60:
 			_save_shot(step[0])
