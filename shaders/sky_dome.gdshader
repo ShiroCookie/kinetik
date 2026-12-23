@@ -37,13 +37,15 @@ void fragment() {
 		float r = length(p);
 		c += sun_bottom.rgb * exp(-r * 2.2) * (0.75 + pulse * 0.35);
 		float aa = fwidth(r) * 1.5;
-		float disc = 1.0 - smoothstep(1.0 - aa, 1.0, r);
-		// Gaps that get wider towards the bottom.
-		float gap = clamp(0.12 - p.y * 0.5, 0.0, 0.62);
-		float s = abs(fract(p.y * 5.0) - 0.5) * 2.0;
 		float saa = fwidth(p.y) * 10.0;
-		float bars = p.y > 0.22 ? 1.0 : smoothstep(gap - saa, gap + saa, s);
-		c = mix(c, mix(sun_bottom.rgb, sun_top.rgb, smoothstep(-0.7, 0.8, p.y)), disc * bars);
+		if (r < 1.0) {
+			float disc = 1.0 - smoothstep(1.0 - aa, 1.0, r);
+			// Gaps that get wider towards the bottom.
+			float gap = clamp(0.12 - p.y * 0.5, 0.0, 0.62);
+			float s = abs(fract(p.y * 5.0) - 0.5) * 2.0;
+			float bars = p.y > 0.22 ? 1.0 : smoothstep(gap - saa, gap + saa, s);
+			c = mix(c, mix(sun_bottom.rgb, sun_top.rgb, smoothstep(-0.7, 0.8, p.y)), disc * bars);
+		}
 	}
 	// Dither: hides banding in the dark gradient, very visible in a headset.
 	float n = fract(sin(dot(FRAGCOORD.xy, vec2(12.9898, 78.233))) * 43758.5453);

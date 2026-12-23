@@ -9,11 +9,19 @@ const MIN_WEIGHT := 40
 const MAX_WEIGHT := 160
 ## Pixels per eye the displays of the Steam Frame have.
 const DISPLAY := 2160
-## To choose from: SteamVR's choice, then 100, 120 and 140 % of the displays.
-## More than 100 % is supersampling, which smooths everything.
-const RESOLUTIONS := [0, 2160, 2592, 3024]
+## To choose from: SteamVR's choice, then 80, 100, 120 and 140 % of the displays.
+## 80 % is SteamVR's own default for the Steam Frame, its compositor scales the
+## picture up. More than 100 % is supersampling, which smooths everything.
+const RESOLUTIONS := [0, 1728, 2160, 2592, 3024]
 const SMOOTHING := [2, 4]
 const FOVEATION_NAMES := ["Aus", "Leicht", "Mittel", "Stark"]
+## Looks against battery life, each sets all of these at once. On a PC, SteamVR
+## knows the right resolution for the headset.
+static var PRESETS := {
+	"Schön": {"resolution": _full(), "smoothing": 4, "foveation": 0, "refresh": 90},
+	"Ausgewogen": {"resolution": _full(), "smoothing": 2, "foveation": 0, "refresh": 72},
+	"Sparsam": {"resolution": 1728, "smoothing": 2, "foveation": 2, "refresh": 72},
+}
 
 ## Volumes from 0 (off) to 10.
 var music := 8
@@ -55,8 +63,9 @@ var poses := false
 var foveation := 0
 ## Pixels per eye (width), 0 = what SteamVR suggests.
 var resolution := 0
-## Samples per pixel for the edges of models (MSAA).
-var smoothing := 4
+## Samples per pixel for the edges of models (MSAA). Measured on the
+## Steam Frame: 5.5 to 5.9 ms with 4, 3 to 4 ms with 2.
+var smoothing := 2
 ## Wanted refresh rate in Hz.
 var refresh := 72 if OS.has_feature("arm64") else 90
 var path := PATH
@@ -92,8 +101,27 @@ func load_file(p_path := PATH) -> void:
 		resolution = int(d.get("resolution", 0))
 		if not resolution in RESOLUTIONS:
 			resolution = 0
-		smoothing = 2 if int(d.get("smoothing", smoothing)) == 2 else 4
+		# Older versions saved 4 as "smoothing" for everyone, chosen or not. That
+		# entry no longer counts, so everybody starts with 2 once.
+		smoothing = 4 if int(d.get("msaa", smoothing)) == 4 else 2
 		refresh = 90 if int(d.get("refresh", refresh)) > 72 else 72
+
+
+static func _full() -> int:
+	return DISPLAY if OS.has_feature("arm64") else 0
+
+
+## The preset all values belong to, "" = own mix.
+func preset() -> String:
+	for id: String in PRESETS:
+		if PRESETS[id].keys().all(func(key): return get(key) == PRESETS[id][key]):
+			return id
+	return ""
+
+
+func use_preset(id: String) -> void:
+	for key: String in PRESETS[id]:
+		set(key, PRESETS[id][key])
 
 
 ## A saved choice, or the default if it no longer exists.
@@ -124,7 +152,7 @@ func save() -> void:
 			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "lengths": lengths,
 			"combos": combos, "world": world, "language": language, "coach": coach, "voice": voice,
 			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses_wanted": poses, "foveation": foveation,
-			"resolution": resolution, "smoothing": smoothing, "refresh": refresh}, " "))
+			"resolution": resolution, "msaa": smoothing, "refresh": refresh}, " "))
 
 
 ## Creates the audio buses once: Music and Sfx, both through a limiter so loud

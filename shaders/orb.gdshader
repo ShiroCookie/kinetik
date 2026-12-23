@@ -8,7 +8,10 @@ uniform float rim_energy = 2.2;
 uniform float rim_power = 2.2;
 
 void fragment() {
-	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	// Pixels half outside the shape get a normal that points away. Without the
+	// lower limit they are the brightest ones and make the outline look jagged.
+	float raw = dot(NORMAL, VIEW);
+	float facing = clamp(max(raw, fwidth(raw) * 0.5), 0.0, 1.0);
 	float rim = pow(1.0 - facing, rim_power);
 	vec3 c = color.rgb * (core + rim * rim_energy);
 	ALBEDO = c;

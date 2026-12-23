@@ -19,7 +19,9 @@ void fragment() {
 		vec3 n = normalize(NORMAL);
 		vec3 key = normalize((VIEW_MATRIX * vec4(-0.35, 0.8, 0.5, 0.0)).xyz);
 		float light = dot(n, key) * 0.5 + 0.5;
-		float front = clamp(dot(n, VIEW), 0.0, 1.0);
+		// The limit keeps outlines from sparkling, see orb.gdshader.
+		float raw = dot(n, VIEW);
+		float front = clamp(max(raw, fwidth(raw) * 0.5), 0.0, 1.0);
 		float spec = pow(max(dot(n, normalize(key + VIEW)), 0.0), mix(6.0, 80.0, gloss)) * gloss;
 		vec3 c = color.rgb * (0.10 + light * light * 0.62 + front * 0.20) * (1.0 - metal * 0.45);
 		c += mix(vec3(0.6), color.rgb, metal * 0.7) * spec;
