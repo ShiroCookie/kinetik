@@ -110,12 +110,14 @@ Controller anpassen.
 
 ### Schärfer oder flüssiger auf der Steam Frame
 SteamVR rechnet Spiele auf der Frame standardmäßig mit 1728×1728 Pixeln je Auge und
-72 Hz. In den Einstellungen unter **Grafik** gibt es drei unabhängige Schalter:
+72 Hz. In den Einstellungen unter **Grafik** gibt es unabhängige Schalter:
 
 | Schalter | Wirkung | Rechenaufwand |
 |---|---|---|
 | Foveated | rechnet abseits der Blickrichtung gröber | sinkt |
-| Pixel: 2160² | volle Auflösung der Displays, sofort aktiv | etwa 1,6-fach |
+| Pixel: 100 % | 2160×2160, volle Auflösung der Displays, sofort aktiv | etwa 1,6-fach |
+| Pixel: 120 % / 140 % | Supersampling: mehr Pixel als die Displays haben, glättet das ganze Bild | etwa 2,3-fach / 3,1-fach |
+| Kantenglättung: 4× | glattere Kanten an Modellen (MSAA), 2× spart etwas | gering |
 | 90 Hz | flüssiger, auf der Frame erst nach einem Neustart von SteamVR | etwa 1,25-fach |
 
 Darunter steht die GPU-Zeit je Bild. Sie sollte deutlich unter dem Wert dahinter

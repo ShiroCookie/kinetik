@@ -43,6 +43,7 @@ var _adaptive_chip: PanelButton
 var _poses_chip: PanelButton
 var _foveation_chip: PanelButton
 var _resolution_chip: PanelButton
+var _smoothing_chip: PanelButton
 var _refresh_chip: PanelButton
 var graphics_label: Label3D
 var height_slider: PanelSlider
@@ -351,7 +352,7 @@ func _refresh_free() -> void:
 # ---------------------------------------------------------------- settings
 
 ## Rows of the settings board from top to bottom.
-const ROWS := [0.75, 0.555, 0.36, 0.165, -0.03, -0.225, -0.42]
+const ROWS := [0.75, 0.555, 0.36, 0.165, -0.03, -0.225, -0.42, -0.615]
 
 
 func _build_settings() -> void:
@@ -392,12 +393,15 @@ func _build_settings() -> void:
 		set.foveation = (set.foveation + 1) % Settings.FOVEATION_NAMES.size()
 		main.apply_foveation()))
 	_resolution_chip = _chip(fixed, "", Vector2(0.66, 0.16), Fx.WARN, Vector2(0.59, ROWS[6]), func(): _change(func():
-		set.resolution = 0 if set.resolution > 0 else Settings.SHARP
+		set.resolution = Settings.RESOLUTIONS[(Settings.RESOLUTIONS.find(set.resolution) + 1) % Settings.RESOLUTIONS.size()]
 		main.apply_resolution()))
 	_refresh_chip = _chip(fixed, "", Vector2(0.4, 0.16), Fx.WARN, Vector2(1.16, ROWS[6]), func(): _change(func():
 		set.refresh = 72 if set.refresh > 72 else 90
 		main.apply_refresh()))
-	graphics_label = _text(fixed, "", 46, Fx.TEXT, Vector3(0, -0.64, 0), 0.0018)
+	_smoothing_chip = _chip(fixed, "", Vector2(1.0, 0.16), Fx.WARN, Vector2(0.0, ROWS[7]), func(): _change(func():
+		set.smoothing = 2 if set.smoothing > 2 else 4
+		main.apply_smoothing()))
+	graphics_label = _text(fixed, "", 46, Fx.TEXT, Vector3(0, -0.81, 0), 0.0018)
 	_button(p, "Größe\nmessen", VIOLET, -28, LOW, func(): main.calibrate())
 	_button(p, "Aussehen", Fx.LEFT, 0, LOW, func(): main.open_page("look"))
 	_button(p, "Zurück", Fx.MUTED, 28, LOW, func(): main.open_page("main"), "", "back")
@@ -434,7 +438,7 @@ func _refresh_settings() -> void:
 		_text(_settings_panel, rows[i][2], 54, Fx.TEXT, Vector3(1.29, y, 0), 0.0018)
 	height_slider.value = main.player_height
 	_text(_settings_panel, "%.2f m" % main.player_height, 54, Fx.TEXT, Vector3(1.29, ROWS[3], 0), 0.0018)
-	_text(_settings_panel, "Auf ein Feld zeigen und den Abzug drücken, Regler dabei ziehen", 46, Fx.MUTED, Vector3(0, -0.90, 0), 0.0018)
+	_text(_settings_panel, "Auf ein Feld zeigen und den Abzug drücken, Regler dabei ziehen", 46, Fx.MUTED, Vector3(0, -0.97, 0), 0.0018)
 	for l: int in _level_chips:
 		_level_chips[l].selected = l == set.level
 	_adaptive_chip.selected = set.adaptive
@@ -442,7 +446,9 @@ func _refresh_settings() -> void:
 	_foveation_chip.selected = set.foveation > 0
 	_foveation_chip.set_text("Foveated: %s" % Settings.FOVEATION_NAMES[set.foveation])
 	_resolution_chip.selected = set.resolution > 0
-	_resolution_chip.set_text("Pixel: %s" % ("2160²" if set.resolution > 0 else "Standard"))
+	_resolution_chip.set_text("Pixel: %s" % ("%d %%" % roundi(100.0 * set.resolution / Settings.DISPLAY) if set.resolution > 0 else "Standard"))
+	_smoothing_chip.selected = set.smoothing > 2
+	_smoothing_chip.set_text("Kantenglättung: %d×" % set.smoothing)
 	_refresh_chip.selected = set.refresh > 72
 	_refresh_chip.set_text("%d Hz" % set.refresh)
 	_poses_chip.selected = set.poses

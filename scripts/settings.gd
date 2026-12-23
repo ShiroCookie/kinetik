@@ -4,7 +4,12 @@ extends RefCounted
 
 const PATH := "user://kinetik_settings.json"
 const LEVEL_NAMES := ["", "Leicht", "Normal", "Schwer", "Extrem"]
-const SHARP := 2160
+## Pixels per eye the displays of the Steam Frame have.
+const DISPLAY := 2160
+## To choose from: SteamVR's choice, then 100, 120 and 140 % of the displays.
+## More than 100 % is supersampling, which smooths everything.
+const RESOLUTIONS := [0, 2160, 2592, 3024]
+const SMOOTHING := [2, 4]
 const FOVEATION_NAMES := ["Aus", "Leicht", "Mittel", "Stark"]
 
 ## Volumes from 0 (off) to 10.
@@ -29,6 +34,8 @@ var poses := true
 var foveation := 0
 ## Pixels per eye (width), 0 = what SteamVR suggests.
 var resolution := 0
+## Samples per pixel for the edges of models (MSAA).
+var smoothing := 4
 ## Wanted refresh rate in Hz.
 var refresh := 72 if OS.has_feature("arm64") else 90
 var path := PATH
@@ -51,7 +58,10 @@ func load_file(p_path := PATH) -> void:
 		glove_lean = clampi(int(d.get("glove_lean", glove_lean)), -90, 90)
 		poses = bool(d.get("poses", poses))
 		foveation = clampi(int(d.get("foveation", foveation)), 0, 3)
-		resolution = SHARP if int(d.get("resolution", 0)) > 0 else 0
+		resolution = int(d.get("resolution", 0))
+		if not resolution in RESOLUTIONS:
+			resolution = 0
+		smoothing = 2 if int(d.get("smoothing", smoothing)) == 2 else 4
 		refresh = 90 if int(d.get("refresh", refresh)) > 72 else 72
 
 
@@ -72,7 +82,7 @@ func save() -> void:
 	if f:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height,
 			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses, "foveation": foveation,
-			"resolution": resolution, "refresh": refresh}, " "))
+			"resolution": resolution, "smoothing": smoothing, "refresh": refresh}, " "))
 
 
 ## Creates the audio buses once: Music and Sfx, both through a limiter so loud

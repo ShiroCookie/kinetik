@@ -92,6 +92,7 @@ func _ready() -> void:
 	else:
 		store.load_file()
 		settings.load_file()
+	apply_smoothing()
 	if settings.height > 0.0:
 		player_height = settings.height
 	if _shot_look.size() == 3:
@@ -204,6 +205,10 @@ func apply_resolution() -> void:
 	if suggested > 0.0:
 		xr_interface.render_target_size_multiplier = settings.resolution / suggested if settings.resolution > 0 else 1.0
 		print("Kinetik: Auflösung %s je Auge (vorgeschlagen: %d breit)" % [xr_interface.get_render_target_size(), suggested])
+
+
+func apply_smoothing() -> void:
+	get_viewport().msaa_3d = Viewport.MSAA_4X if settings.smoothing > 2 else Viewport.MSAA_2X
 
 
 ## Asks the headset for the chosen refresh rate or the closest one below, but

@@ -9,7 +9,9 @@ uniform float band = 0.12;
 
 void fragment() {
 	float d = abs(fract(UV.y * beams) - 0.5) * band;
-	float core = 1.0 - smoothstep(0.004, 0.011, d);
+	// Beams thinner than a pixel get wider and fainter instead of breaking up.
+	float px = fwidth(UV.y) * beams * band;
+	float core = (1.0 - smoothstep(0.004, 0.011 + px, d)) * min(1.0, 0.015 / max(px, 0.00001));
 	float halo = pow(max(1.0 - d / (band * 0.5), 0.0), 2.4);
 	float flicker = 1.0 + 0.15 * sin(UV.x * 60.0 - TIME * 30.0 + floor(UV.y * beams) * 2.0);
 	ALBEDO = vec3(1.0) * core + color.rgb * halo * 1.1 * flicker;
