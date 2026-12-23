@@ -45,6 +45,7 @@ var _foveation_chip: PanelButton
 var _resolution_chip: PanelButton
 var _refresh_chip: PanelButton
 var graphics_label: Label3D
+var height_slider: PanelSlider
 ## Flat buttons of the look page: {"glove": {id: button}, "orb": …, "obstacle": …}.
 var look_chips := {}
 var _look_panel: Node3D
@@ -350,13 +351,13 @@ func _refresh_free() -> void:
 # ---------------------------------------------------------------- settings
 
 ## Rows of the settings board from top to bottom.
-const ROWS := [0.65, 0.455, 0.26, 0.065, -0.13, -0.325]
+const ROWS := [0.75, 0.555, 0.36, 0.165, -0.03, -0.225, -0.42]
 
 
 func _build_settings() -> void:
 	var p := _page("settings")
 	# Texts and bars are redrawn after every change, the buttons stay.
-	_settings_panel = _board(p, Vector2(3.0, 1.95), Fx.GOOD, 0, 1.17, 2.6)
+	_settings_panel = _board(p, Vector2(3.0, 2.15), Fx.GOOD, 0, 1.17, 2.6)
 	var fixed := Node3D.new()
 	_place(fixed, 0, 1.17, 2.6)
 	p.add_child(fixed)
@@ -367,23 +368,36 @@ func _build_settings() -> void:
 		func(d: int): main.store.set_goal(main.store.weekly_goal_min + d * 15)]
 	for i in changes.size():
 		_plus_minus(fixed, -0.42, 1.02, ROWS[i], func(d: int): _change(func(): changes[i].call(d)))
+	height_slider = PanelSlider.new()
+	height_slider.low = main.MIN_HEIGHT
+	height_slider.high = main.MAX_HEIGHT
+	height_slider.size = Vector2(1.14, 0.16)
+	height_slider.setup("", Fx.GOOD)
+	height_slider.position = Vector3(0.3, ROWS[3], 0.03)
+	height_slider.changed.connect(func(v: float):
+		main.set_height(v)
+		_refresh_settings())
+	height_slider.dropped.connect(func(): _change(func(): pass))
+	fixed.add_child(height_slider)
+	buttons.append(height_slider)
+	_plus_minus(fixed, -0.42, 1.02, ROWS[3], func(d: int): _change(func(): main.set_height(main.player_height + d * 0.01)))
 	_level_chips.clear()
 	for l in [1, 2, 3]:
-		_level_chips[l] = _chip(fixed, Settings.LEVEL_NAMES[l], Vector2(0.52, 0.16), Fx.WARN, Vector2(-0.24 + (l - 1) * 0.57, ROWS[3]), func(): _change(func():
+		_level_chips[l] = _chip(fixed, Settings.LEVEL_NAMES[l], Vector2(0.52, 0.16), Fx.WARN, Vector2(-0.24 + (l - 1) * 0.57, ROWS[4]), func(): _change(func():
 			set.level = l
 			free_level = l))
-	_adaptive_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(-0.10, ROWS[4]), func(): _change(func(): set.adaptive = not set.adaptive))
-	_poses_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(0.76, ROWS[4]), func(): _change(func(): set.poses = not set.poses))
-	_foveation_chip = _chip(fixed, "", Vector2(0.72, 0.16), Fx.WARN, Vector2(-0.14, ROWS[5]), func(): _change(func():
+	_adaptive_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(-0.10, ROWS[5]), func(): _change(func(): set.adaptive = not set.adaptive))
+	_poses_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(0.76, ROWS[5]), func(): _change(func(): set.poses = not set.poses))
+	_foveation_chip = _chip(fixed, "", Vector2(0.72, 0.16), Fx.WARN, Vector2(-0.14, ROWS[6]), func(): _change(func():
 		set.foveation = (set.foveation + 1) % Settings.FOVEATION_NAMES.size()
 		main.apply_foveation()))
-	_resolution_chip = _chip(fixed, "", Vector2(0.66, 0.16), Fx.WARN, Vector2(0.59, ROWS[5]), func(): _change(func():
+	_resolution_chip = _chip(fixed, "", Vector2(0.66, 0.16), Fx.WARN, Vector2(0.59, ROWS[6]), func(): _change(func():
 		set.resolution = 0 if set.resolution > 0 else Settings.SHARP
 		main.apply_resolution()))
-	_refresh_chip = _chip(fixed, "", Vector2(0.4, 0.16), Fx.WARN, Vector2(1.16, ROWS[5]), func(): _change(func():
+	_refresh_chip = _chip(fixed, "", Vector2(0.4, 0.16), Fx.WARN, Vector2(1.16, ROWS[6]), func(): _change(func():
 		set.refresh = 72 if set.refresh > 72 else 90
 		main.apply_refresh()))
-	graphics_label = _text(fixed, "", 46, Fx.TEXT, Vector3(0, -0.54, 0), 0.0018)
+	graphics_label = _text(fixed, "", 46, Fx.TEXT, Vector3(0, -0.64, 0), 0.0018)
 	_button(p, "Größe\nmessen", VIOLET, -28, LOW, func(): main.calibrate())
 	_button(p, "Aussehen", Fx.LEFT, 0, LOW, func(): main.open_page("look"))
 	_button(p, "Zurück", Fx.MUTED, 28, LOW, func(): main.open_page("main"), "", "back")
@@ -405,9 +419,9 @@ func _change(what: Callable) -> void:
 func _refresh_settings() -> void:
 	var set: Settings = main.settings
 	_clear(_settings_panel)
-	_text(_settings_panel, "EINSTELLUNGEN", 52, Fx.MUTED, Vector3(0, 0.83, 0), 0.0018)
+	_text(_settings_panel, "EINSTELLUNGEN", 52, Fx.MUTED, Vector3(0, 0.93, 0), 0.0018)
 	var rows := [["Musik", set.music / 10.0, "%d" % set.music], ["Effekte", set.sfx / 10.0, "%d" % set.sfx],
-		["Wochenziel", main.store.weekly_goal_min / 300.0, "%d Min" % main.store.weekly_goal_min], ["Stufe"], ["Training"], ["Grafik"]]
+		["Wochenziel", main.store.weekly_goal_min / 300.0, "%d Min" % main.store.weekly_goal_min], ["Körpergröße"], ["Stufe"], ["Training"], ["Grafik"]]
 	for i in rows.size():
 		var y: float = ROWS[i]
 		var name_l := _text(_settings_panel, rows[i][0], 60, Fx.TEXT, Vector3(-1.38, y, 0), 0.0018)
@@ -418,8 +432,9 @@ func _refresh_settings() -> void:
 		var f := clampf(rows[i][1], 0.005, 1.0)
 		_bar(_settings_panel, Vector2(1.1 * f, 0.06), Fx.LEFT if i < 2 else Fx.RIGHT, Vector3(0.3 - 0.55 * (1.0 - f), y, 0.004))
 		_text(_settings_panel, rows[i][2], 54, Fx.TEXT, Vector3(1.29, y, 0), 0.0018)
-	_text(_settings_panel, "Körpergröße %.2f m%s\nAuf ein Feld zeigen und den Abzug drücken" % [main.player_height,
-		"" if set.height > 0.0 else " (noch nicht gemessen)"], 46, Fx.MUTED, Vector3(0, -0.80, 0), 0.0018)
+	height_slider.value = main.player_height
+	_text(_settings_panel, "%.2f m" % main.player_height, 54, Fx.TEXT, Vector3(1.29, ROWS[3], 0), 0.0018)
+	_text(_settings_panel, "Auf ein Feld zeigen und den Abzug drücken, Regler dabei ziehen", 46, Fx.MUTED, Vector3(0, -0.90, 0), 0.0018)
 	for l: int in _level_chips:
 		_level_chips[l].selected = l == set.level
 	_adaptive_chip.selected = set.adaptive

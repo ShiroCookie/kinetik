@@ -14,6 +14,7 @@ var _mat: ShaderMaterial
 
 
 func _ready() -> void:
+	pause_after = 0.15
 	var glass := Fx.panel(size, color)
 	_mat = (glass.get_child(0) as MeshInstance3D).material_override
 	_mat.render_priority = -9  # above the board, below the text

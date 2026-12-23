@@ -21,6 +21,17 @@ var desktop := true
 var autotest := false
 var idle_test := false
 var player_height := 1.75
+const MIN_HEIGHT := 1.2
+const MAX_HEIGHT := 2.2
+const EYE_SECONDS := 3.0
+## True while the player should stand straight for the measurement.
+var measuring := false
+var _menus_outdated := false
+var _eyes := []
+var _eyes_time := 0.0
+## Trigger state per hand, and the slider it is dragging.
+var _pulled := {}
+var _dragging := {}
 var origin: XROrigin3D
 var head: Node3D
 var hands := {}
@@ -237,7 +248,7 @@ func _build_player() -> void:
 			c.pose = "grip"
 			origin.add_child(c)
 			controllers[side] = c
-			c.button_pressed.connect(func(action: String): _on_controller_button(side, action))
+			c.button_pressed.connect(_on_controller_button)
 			var h := Hand.new()
 			h.setup(side, c)
 			if autotest:
@@ -286,6 +297,9 @@ func apply_look() -> void:
 
 ## Shows a menu page and the music that belongs to it.
 func open_page(id: String) -> void:
+	if _menus_outdated and id != "settings":
+		_menus_outdated = false
+		menus.rebuild.call_deferred()
 	if id != "free":
 		_preview = {}
 		arena.set_theme("menu")
@@ -367,18 +381,46 @@ func end_session_early() -> void:
 
 
 ## Measures the body height from the headset and rebuilds the menus to fit.
+## Takes a few seconds, because people look down at the button they press.
 func calibrate() -> void:
+	if measuring:
+		return
 	if not desktop and not autotest:
+		measuring = true
+		await get_tree().create_timer(EYE_SECONDS + 1.0).timeout
+		measuring = false
 		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
 		_measure_height()
+		play_ui("finish")
 	menus.rebuild.call_deferred()
 
 
+## Height set by hand. The menus move once the settings are closed, so they
+## don't slip away under the pointer.
+func set_height(metres: float) -> void:
+	player_height = clampf(metres, MIN_HEIGHT, MAX_HEIGHT)
+	settings.height = player_height
+	_menus_outdated = true
+
+
+## Remembers the eye heights of the last seconds.
+func _watch_eyes(delta: float) -> void:
+	_eyes.append([head.position.y, delta])
+	_eyes_time += delta
+	while _eyes_time > EYE_SECONDS and _eyes.size() > 1:
+		_eyes_time -= _eyes.pop_front()[1]
+
+
 func _measure_height() -> void:
+	# Nearly the highest value of the last seconds: looking down or bending
+	# lowers the eyes, standing straight is what counts.
+	var ys := _eyes.map(func(e): return e[0])
+	ys.sort()
+	var eye: float = ys[int((ys.size() - 1) * 0.9)] if not ys.is_empty() else head.position.y
 	# Eye height is about 93 % of body height. Ignore a headset lying around.
-	if head.position.y < 1.0:
+	if eye < 1.0:
 		return
-	player_height = clampf(head.position.y / 0.93, 1.2, 2.2)
+	player_height = clampf(eye / 0.93, MIN_HEIGHT, MAX_HEIGHT)
 	settings.height = player_height
 	settings.save()
 
@@ -547,6 +589,16 @@ func _test_menus() -> void:
 	var eye := Vector3(0.2, 1.3, 0)
 	var pointed := press_on_ray(eye, (chip.global_position - eye).normalized(), "L") and settings.glove == "mma" and chip.selected
 	print("TEST pointer ok=", pointed)
+	open_page("settings")
+	var slider: PanelSlider = menus.height_slider
+	slider.scale = Vector3.ONE
+	var at := slider.to_global(Vector3(0.25 * slider.size.x, 0, 0))
+	press_on_ray(eye, (at - eye).normalized(), "L")
+	var up := player_height
+	slider.drag(eye, (slider.to_global(Vector3(-2, 0, 0)) - eye).normalized())
+	_set_pull("L", 0.0)
+	print("TEST slider ok=", up > 1.9 and up < 2.05 and player_height == MIN_HEIGHT and _dragging.is_empty())
+	player_height = 1.75
 	for page: String in ["look", "settings", "free", "main"]:
 		open_page(page)
 		for b in menus.buttons.duplicate():
@@ -579,13 +631,14 @@ func _process(delta: float) -> void:
 	if menus.page == "main":
 		menus.fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	elif menus.page == "settings":
-		menus.graphics_label.text = graphics_info()
+		menus.graphics_label.text = "Gerade stehen und geradeaus schauen …" if measuring else graphics_info()
 	if shot_dir != "":
 		_shots()
 	if desktop:
 		_desktop_controls(delta)
 	elif not autotest:
 		_check_controller_poses(delta)
+		_watch_eyes(delta)
 		if game == null or game.paused:
 			_gaze_select(delta)
 		if menus.page == "main":
@@ -596,6 +649,7 @@ func _process(delta: float) -> void:
 			if not desktop:
 				b.check(hands.values())
 	_update_pointers()
+	_update_triggers()
 	if game == null:
 		_update_preview()
 	if xr_interface and not desktop and not autotest:
@@ -649,18 +703,42 @@ func _check_controller_poses(delta: float) -> void:
 		c.pose = next
 
 
-## Trigger (or A/X) while pointing at a ring selects it, as an alternative to punching.
-func _on_controller_button(side: String, action: String) -> void:
+func _on_controller_button(action: String) -> void:
 	if action in ["menu_button", "by_button"]:
 		if game and not game.paused:
 			_pause()
 		elif game and game.paused:
 			resume()
+
+
+## The trigger chooses in the menus. How far it is pulled counts, not the click
+## at the very end, which some controllers only give under real pressure.
+func _update_triggers() -> void:
+	if desktop:
+		_set_pull("L", 1.0 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0.0)
+	for side: String in controllers:
+		var c: XRController3D = controllers[side]
+		# Very simple controllers have a select button instead.
+		_set_pull(side, 1.0 if c.is_button_pressed("select_button") else c.get_float("trigger"))
+
+
+func _set_pull(side: String, pull: float) -> void:
+	var was: bool = _pulled.get(side, false)
+	var now := pull > (0.35 if was else 0.55)
+	_pulled[side] = now
+	if not now:
+		if is_instance_valid(_dragging.get(side)):
+			_dragging[side].dropped.emit()
+		_dragging.erase(side)
 		return
-	if (game != null and not game.paused) or not action in ["trigger_click", "ax_button", "select_button"]:
+	if game != null and not game.paused:
 		return
-	var ray := _pointer_ray(side)
-	press_on_ray(ray[0], ray[1], side)
+	if not was:
+		var ray := _pointer_ray(side)
+		press_on_ray(ray[0], ray[1], side)
+	elif is_instance_valid(_dragging.get(side)):
+		var ray := _pointer_ray(side)
+		_dragging[side].drag(ray[0], ray[1])
 
 
 ## Presses what a ray meets first. Returns false if there is nothing.
@@ -669,7 +747,11 @@ func press_on_ray(from: Vector3, dir: Vector3, side: String) -> bool:
 	if b == null:
 		return false
 	(hands[side] as Hand).rumble(0.5, 0.06)
-	b.press()
+	if b is PanelSlider:
+		_dragging[side] = b
+		b.drag(from, dir)
+	else:
+		b.press()
 	return true
 
 
@@ -758,9 +840,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if game == null or game.paused:
-			var ray := _pointer_ray("L")
-			press_on_ray(ray[0], ray[1], "L")
-			return
+			return  # see _update_triggers()
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_punch["L"] = 0.16
 		elif event.button_index == MOUSE_BUTTON_RIGHT:

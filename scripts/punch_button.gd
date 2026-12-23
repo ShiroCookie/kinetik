@@ -6,6 +6,8 @@ signal pressed
 
 var text := ""
 var color := Fx.LEFT
+## Seconds until it can be pressed again, so that one punch counts once.
+var pause_after := 0.8
 var _cooldown := 0.0
 var _ring: MeshInstance3D
 var _label: Label3D
@@ -91,7 +93,7 @@ func set_hover(on: bool) -> void:
 func press() -> void:
 	if _cooldown > 0.0:
 		return
-	_cooldown = 0.8
+	_cooldown = pause_after
 	var tw := create_tween()
 	tw.tween_property(self, "scale", Vector3.ONE * 1.25, 0.06)
 	tw.tween_property(self, "scale", Vector3.ONE, 0.12)

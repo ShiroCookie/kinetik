@@ -48,7 +48,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
 - **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden.
 - **Beenden:** Im Menü gibt es „Spiel beenden“. Zur Sicherheit musst du es zweimal wählen.
-- **Bedienung:** Runde Menü-Buttons kannst du schlagen. Alle Buttons, auch die flachen auf den Tafeln, wählst du mit dem Strahl aus dem Controller und dem Abzug. Die Körpergröße misst das Spiel beim ersten Start eines Trainings, später über die Einstellungen.
+- **Bedienung:** Runde Menü-Buttons kannst du schlagen. Alle Buttons, auch die flachen auf den Tafeln, wählst du mit dem Strahl aus dem Controller und dem Abzug. Die Körpergröße misst das Spiel beim ersten Start eines Trainings. In den Einstellungen kannst du sie neu messen oder per Regler zentimetergenau einstellen.
 - **Performance:**
   - Das Spiel fordert mindestens 72 Hz an, bevorzugt 90 Hz. Die Bildrate ist wählbar, auf der Steam Frame bestimmt sie SteamVR (siehe unten).
   - Es nutzt den Mobile-Renderer.
@@ -145,6 +145,7 @@ scripts/guard.gd        Druckwelle zum Blocken
 scripts/hand.gd         Handschuh mit Geschwindigkeit und Haptik
 scripts/punch_button.gd Menü-Button zum Draufschlagen
 scripts/panel_button.gd Flacher Button auf einer Tafel, nur per Strahl
+scripts/panel_slider.gd Schieberegler auf einer Tafel
 scripts/pointer.gd      Strahl vom Controller zum Menü
 shaders/                Materialien, Barrieren und Bodenraster
 models/                 3D-Modelle der Handschuhe und Orbs
