@@ -67,6 +67,13 @@ func hit(rating: String, side: String, speed: float, song_time: float, hit_time:
 	_waiting.append([hit_time, note, -15.0 if rating == "perfect" else -19.0, bus])
 
 
+## One quiet note of the current chord on the next sixteenth.
+func note(song_time: float, step: int, db: float, side: String) -> void:
+	var length := _beat / 4.0
+	var t := ceilf(song_time / length) * length
+	_waiting.append([t, int(_chord_at(t)[1][step % 3]) + 12, db, &"SfxL" if side == "L" else &"SfxR"])
+
+
 ## Notes running up the current chord on the next sixteenths.
 func arpeggio(song_time: float, count: int) -> void:
 	var step := _beat / 4.0

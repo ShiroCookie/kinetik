@@ -32,6 +32,8 @@ var paused := false
 var sounds: GameSounds
 ## The big orb at the end, null in the warm-up and cool-down.
 var finale: Finale
+## Only in the warm-up and the cool-down.
+var calm: Calm
 
 ## Seconds a target needs to arrive (shorter in the "Blitz" challenge).
 var approach := APPROACH
@@ -96,6 +98,8 @@ func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info
 	var modifier: String = options.get("modifier", "")
 	if modifier == "blitz":
 		approach = 1.25
+	elif mode == "warmup":
+		approach = 2.2
 	adaptive = options.get("adaptive", false) and mode not in ["warmup", "cooldown"]
 	level = intensity
 	_base_level = intensity
@@ -135,6 +139,10 @@ func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info
 	big = Fx.label("", 160, Fx.TEXT, 0.003)
 	big.position = Vector3(0, h * 0.95, -3.0)
 	add_child(big)
+	if mode in ["warmup", "cooldown"]:
+		calm = Calm.new()
+		add_child(calm)
+		calm.setup(self)
 
 
 ## The song plus its boost layer (melody and extra percussion), in sync.
@@ -183,6 +191,8 @@ func _process(delta: float) -> void:
 	_update_obstacles()
 	_update_guards()
 	_update_poses()
+	if calm:
+		calm.update(delta)
 	if finale:
 		finale.update(delta)
 	if finale == null or not finale.active:
@@ -195,7 +205,7 @@ func _process(delta: float) -> void:
 		_told_end = true
 		main.coach.say("sec30")
 	_update_hud()
-	if next_idx >= events.size() and targets.is_empty() and obstacles.is_empty() and guards.is_empty() and poses.is_empty() and song_time > length + (Finale.CALM if finale else 0.0):
+	if next_idx >= events.size() and targets.is_empty() and obstacles.is_empty() and guards.is_empty() and poses.is_empty() and (calm == null or calm.idle()) and song_time > length + (Finale.CALM if finale else 0.0):
 		done = true
 		music.stop()
 		finished.emit(stats)
@@ -223,12 +233,17 @@ func _beat_pulse() -> void:
 	var p := 0.0
 	if song_time >= 0.0 and song_time < length:
 		p = exp(-fposmod(song_time, beat) * 9.0)
+	if calm:
+		p = calm.pulse(p)
 	main.arena.set_beat(p, song_time / beat, beat * (HIT_Z - SPAWN_Z) / approach)
 
 
 ## The melody and extra percussion grow with the multiplier.
 func _update_boost(delta: float) -> void:
 	var want: float = [0.0, 0.45, 0.75, 1.0][_multiplier() - 1]
+	if calm:
+		# Few targets, so the combo grows slowly.
+		want = maxf(want, 0.6)
 	_boost = move_toward(_boost, want, delta * (0.8 if want > _boost else 2.5))
 	_stream.set_sync_stream_volume(1, linear_to_db(maxf(_boost, 0.001)))
 
@@ -315,10 +330,12 @@ func _spawn() -> void:
 			targets.append(target)
 		elif e["type"] == "call":
 			_call_combo(e["combo"])
+		elif calm and e["type"] in Calm.TYPES:
+			calm.spawn(e)
 		else:
 			stats["obstacles"] += 1
 			var o := Obstacle.new()
-			o.setup(e["type"], e.get("side", "L"), t, h * 0.8)
+			o.setup(e["type"], e.get("side", "L"), t, h * 0.8 + float(e.get("y", 0.0)))
 			add_child(o)
 			obstacles.append(o)
 
@@ -610,6 +627,9 @@ func _autoplay() -> void:
 		for p in poses:
 			if absf(p.hit_time - song_time) < 0.15:
 				hand.position = p.safe_fist(hand.side, -0.3)
+		var light: Variant = calm.autoplay_point(hand.side) if calm else null
+		if light != null:
+			hand.global_position = light
 		# Real punches: draw the fist back for a moment, then through the target.
 		for target in targets:
 			var dt := target.hit_time - song_time

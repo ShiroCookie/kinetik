@@ -1067,7 +1067,7 @@ func _shots() -> void:
 		["ausweichen", "tiefgang", "ausweichen", -1.0],
 		["ziele", "gallery", "", 0.0],
 		["mix", "hochspannung", "mix", 14.0],
-		["cooldown", "ausklang", "cooldown", 12.0],
+		["cooldown", "ausklang", "cooldown", 6.0, "SEITE DEHNEN"],
 		["ergebnis", "results", "", 0.0],
 		["songauswahl", "page", "free", 0.0],
 		["einstellungen", "page", "settings", 0.0, "Training"],
@@ -1085,6 +1085,17 @@ func _shots() -> void:
 		["finale_anflug", "neon_puls", "rhythmus", -6.6, "end"],
 		["finale", "neon_puls", "rhythmus", -3.0, "end"],
 		["finale_burst", "neon_puls", "rhythmus", 0.12, "burst"],
+		# Seconds after the start of this exercise.
+		["aufwaermen_kreise", "morgenlicht", "warmup", 12.0, "ARME KREISEN"],
+		["aufwaermen_acht", "morgenlicht", "warmup", 2.0, "LIEGENDE ACHT"],
+		["aufwaermen_sterne", "morgenlicht", "warmup", 3.0, "STERNE GREIFEN"],
+		["aufwaermen_seite", "morgenlicht", "warmup", 1.8, "SEITSCHRITTE"],
+		["aufwaermen_tief", "morgenlicht", "warmup", 3.2, "TIEF UND HOCH"],
+		["aufwaermen_kombi", "morgenlicht", "warmup", 1.8, "ERSTE KOMBI"],
+		["cooldown_schulter", "ausklang", "cooldown", 4.0, "SCHULTER DEHNEN"],
+		["cooldown_brust", "ausklang", "cooldown", 2.0, "BRUST ÖFFNEN"],
+		["cooldown_atmen", "ausklang", "cooldown", 3.0, "TIEF ATMEN"],
+		["cooldown_schluss", "ausklang", "cooldown", 1.0, "GUT GEMACHT!"],
 	]
 	# --only=a,b renders just these pictures.
 	for a in OS.get_cmdline_user_args():
@@ -1157,14 +1168,27 @@ func _shots() -> void:
 		menus.show_page("")
 		menu_music.stop()
 		arena.set_theme(step[2], true)
-		game.start(self, track, step[2], 3)
-		if step.size() > 4:
+		var options := {}
+		var calm_step: bool = step.size() > 4 and step[2] in ["warmup", "cooldown"]
+		if calm_step:
+			# The first seed that has this exercise.
+			options["seed"] = range(200).filter(func(s): return CalmMap.start_of(CalmMap.generate(track, step[2], s), step[4]) >= 0.0)[0]
+		game.start(self, track, step[2], 3, "", Game.LEAD_IN, options)
+		if calm_step:
+			# Go straight there.
+			var from := CalmMap.start_of(game.events, step[4])
+			game.song_time = maxf(game.song_time, from - 3.0)
+			while game.events[game.next_idx]["t"] < from - 0.001:
+				game.next_idx += 1
+		elif step.size() > 4:
 			# Straight to the last bars: times count from the end or the burst.
 			game.events = []
 			game.song_time = game.length - 9.0
 		return
 	var when: float = step[3]
-	if step.size() > 4:
+	if step.size() > 4 and game.calm:
+		when += CalmMap.start_of(game.events, step[4])
+	elif step.size() > 4:
 		when += game.length if step[4] == "end" or game.finale.burst_at < 0.0 else game.finale.burst_at
 	elif when < 0.0:
 		# Just before the first tilted barrier or shock wave reaches the player.

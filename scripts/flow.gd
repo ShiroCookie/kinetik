@@ -1,0 +1,282 @@
+class_name Flow
+extends Node3D
+## A light that one hand follows, touches or rests in. It moves along a path of
+## small beads, which light up when the fist comes by. Speed and direction do not
+## matter. Used in the warm-up and the cool-down, see calm.gd and calm_map.gd.
+
+## The fist counts from this far away. Depth is hard to judge, so it counts half,
+## unless the depth is the exercise.
+const REACH := 0.2
+## A bead can be collected so many seconds before and after the light gets there.
+const EARLY := 0.5
+const LATE := 0.7
+## Seconds from the first look to the start.
+const PREVIEW := 1.3
+const HOLD_RING := 0.14
+## Body height the paths are made for.
+const BODY := 1.75
+
+static var _bead_mesh: SphereMesh
+static var _ball_mesh: SphereMesh
+static var _ring_mesh: TorusMesh
+static var _star_mesh: ArrayMesh
+static var _bead_mat: StandardMaterial3D
+static var _mats := {}
+
+var side := "L"
+var path := "star"
+var start := 0.0
+## Seconds along the path, and seconds to stay at its end.
+var length := 0.0
+var hold := 0.0
+var color := Fx.LEFT
+var collected := 0
+## Where the fist should be for each bead, when, and whether it was there.
+var _points := PackedVector3Array()
+var _times := PackedFloat32Array()
+var _got := PackedByteArray()
+var _first := 0
+## Number of steps between beads along the path, without the ones for holding.
+var _moves := 0
+var _beads: MultiMesh
+var _light: Node3D
+var _halo: ShaderMaterial
+var _ring: MeshInstance3D
+var _touch := 0.0
+
+
+## e: a "flow" event from CalmMap. height: of the player. step: seconds per bead.
+func setup(e: Dictionary, height: float, step: float) -> void:
+	side = e["hand"]
+	path = e["path"]
+	start = e["t"]
+	length = e.get("len", 0.0)
+	hold = e.get("hold", 0.0)
+	color = Fx.LEFT if side == "L" else Fx.RIGHT
+	var n := maxi(1, roundi(length / step) + 1) if length > 0.0 else 1
+	_moves = n - 1
+	for i in n:
+		_points.append(point(e, float(i) / maxi(n - 1, 1), height))
+		_times.append(start + length * i / maxi(n - 1, 1))
+	if hold > 0.0:
+		var m := roundi(hold / step)
+		for i in m:
+			_points.append(_points[n - 1])
+			_times.append(start + length + hold * (i + 1) / m)
+	_got.resize(_points.size())
+
+
+func _ready() -> void:
+	_make_shared()
+	_light = Node3D.new()
+	add_child(_light)
+	_light.add_child(Fx.mesh(_star_mesh if length <= 0.0 else _ball_mesh, _mats[side]))
+	var glow := Fx.halo(color, 0.45, 0.4)
+	_halo = glow.material_override
+	_light.add_child(glow)
+	# Closes in on the light: the moment it starts.
+	_ring = Fx.mesh(_ring_mesh, _mats[side])
+	_ring.rotation_degrees.x = 90
+	_light.add_child(_ring)
+	if _points.size() == 1:
+		return
+	_beads = MultiMesh.new()
+	_beads.transform_format = MultiMesh.TRANSFORM_3D
+	_beads.use_colors = true
+	_beads.mesh = _bead_mesh
+	_beads.instance_count = _points.size()
+	_beads.visible_instance_count = 0
+	for i in _points.size():
+		_paint(i, 1.0, color.darkened(0.25))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = _beads
+	mi.material_override = _bead_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+static func _make_shared() -> void:
+	if _bead_mesh:
+		return
+	_bead_mesh = SphereMesh.new()
+	_bead_mesh.radius = 0.009
+	_bead_mesh.height = 0.018
+	_bead_mesh.radial_segments = 14
+	_bead_mesh.rings = 6
+	_ball_mesh = SphereMesh.new()
+	_ball_mesh.radius = 0.055
+	_ball_mesh.height = 0.11
+	_ball_mesh.radial_segments = 20
+	_ball_mesh.rings = 10
+	_star_mesh = _make_star(0.095, 0.045, 0.035)
+	_ring_mesh = TorusMesh.new()
+	_ring_mesh.inner_radius = 0.092
+	_ring_mesh.outer_radius = 0.1
+	_ring_mesh.rings = 32
+	_ring_mesh.ring_segments = 6
+	_bead_mat = Fx.flat_mat(Color.WHITE)
+	_bead_mat.vertex_color_use_as_albedo = true
+	_bead_mat.vertex_color_is_srgb = true
+	_mats = {"L": Fx.orb_mat(Fx.LEFT, 0.7, 1.6), "R": Fx.orb_mat(Fx.RIGHT, 0.7, 1.6)}
+
+
+## A five-pointed star, thickest in the middle.
+static func _make_star(outer: float, inner: float, thick: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for i in 10:
+		var a := Vector3(sin(i * TAU / 10), cos(i * TAU / 10), 0) * (outer if i % 2 == 0 else inner)
+		var b := Vector3(sin((i + 1) * TAU / 10), cos((i + 1) * TAU / 10), 0) * (inner if i % 2 == 0 else outer)
+		for v: Vector3 in [Vector3(0, 0, thick), a, b, Vector3(0, 0, -thick), b, a]:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## Where the light of an event is at p (0..1), relative to the player. x: outwards
+## from the middle, so both hands mirror each other.
+static func point(e: Dictionary, p: float, height: float) -> Vector3:
+	var v := _shape(e, p)
+	var s := height / BODY
+	# Tall people get no wider paths, they are only higher.
+	var wide := clampf(s, 0.8, 1.0)
+	return Vector3(v.x * wide * (-1.0 if e["hand"] == "L" else 1.0), height * 0.8 + v.y * s, v.z * wide)
+
+
+## The paths, in metres from the middle between the shoulders for a body of BODY.
+static func _shape(e: Dictionary, p: float) -> Vector3:
+	var turns: float = e.get("turns", 1.0)
+	var dir: float = e.get("dir", 1.0)
+	var a := p * TAU * turns * dir
+	var soft := smoothstep(0.0, 1.0, p)
+	match String(e["path"]):
+		"circle":
+			# Grows from round to round.
+			var r := lerpf(0.17, 0.25, p)
+			return Vector3(0.29 + r * sin(a), r * cos(a), -0.4 + 0.04 * maxf(0.0, sin(a)))
+		"eight":
+			return Vector3(0.12 + 0.32 * sin(a), 0.02 + 0.16 * sin(2.0 * a), -0.4)
+		"wings":
+			# From the middle wide open and back.
+			var w := 0.5 - 0.5 * cos(a)
+			return Vector3(lerpf(0.1, 0.52, w), lerpf(-0.1, 0.08, w) + 0.1 * sin(a), lerpf(-0.44, -0.34, w))
+		"arc":
+			# Along the side of the body all the way up and back down.
+			var u := 0.5 - 0.5 * cos(p * TAU * turns)
+			return Vector3(0.2 + 0.32 * sin(u * PI), lerpf(-0.36, 0.45, u), -0.34)
+		"loop":
+			# Up in front of the body, down at the sides. up: share of the way up.
+			var up: float = e.get("up", 0.5)
+			if p < up:
+				return Vector3(0.12, lerpf(-0.34, 0.45, smoothstep(0.0, 1.0, p / up)), -0.36)
+			var d := smoothstep(0.0, 1.0, (p - up) / (1.0 - up))
+			return Vector3(0.12 + 0.4 * sin(d * PI), lerpf(0.45, -0.34, d), -0.36)
+		"over":
+			# Stretches the side: up and over the head.
+			return Vector3(lerpf(0.34, -0.08, soft) + 0.16 * sin(soft * PI), -0.3 + 0.76 * sin(soft * PI / 2.0), -0.3)
+		"across":
+			return Vector3(lerpf(0.34, -0.22, soft), lerpf(-0.05, 0.02, soft), lerpf(-0.42, -0.36, soft))
+		"wide":
+			return Vector3(lerpf(0.1, 0.52, soft), lerpf(-0.08, 0.04, soft), lerpf(-0.44, -0.34, soft))
+		"forward":
+			return Vector3(lerpf(0.3, 0.09, soft), lerpf(-0.25, -0.08, soft), lerpf(-0.3, -0.53, soft))
+		"high":
+			return Vector3(0.18 + 0.2 * sin(soft * PI), lerpf(-0.2, 0.46, soft), -0.3)
+	return Vector3(e["x"], e["y"], e.get("z", -0.4))
+
+
+## All beads are collected and the light has arrived.
+func complete(now: float) -> bool:
+	return collected == _points.size() and (now >= end() or length <= 0.0)
+
+
+func end() -> float:
+	return start + length + hold
+
+
+## Share of the beads that were collected.
+func share() -> float:
+	return float(collected) / _points.size()
+
+
+## Place of the light at this moment, in the coordinates of the player.
+func at(now: float) -> Vector3:
+	if length <= 0.0:
+		return _points[0]
+	var f := clampf((now - start) / length, 0.0, 1.0) * _moves
+	var i := mini(int(f), _moves - 1)
+	return _points[i].lerp(_points[i + 1], f - i)
+
+
+## Collects what the fist reaches. fist: in the coordinates of this node.
+## Returns the number of new beads.
+func touch(fist: Vector3, now: float) -> int:
+	var fresh := 0
+	while _first < _times.size() and now - _times[_first] > LATE:
+		if _got[_first] == 0 and _beads:
+			_paint(_first, 0.7, Fx.MUTED.darkened(0.6))
+		_first += 1
+	for i in range(_first, _times.size()):
+		if _times[i] - now > EARLY:
+			break
+		if _got[i] == 1:
+			continue
+		var d := fist - _points[i]
+		if path != "forward":
+			d.z *= 0.5
+		if d.length() < REACH:
+			_got[i] = 1
+			fresh += 1
+			if _beads:
+				_paint(i, 1.35, color.lightened(0.6))
+	collected += fresh
+	if fresh > 0:
+		_touch = 1.0
+	return fresh
+
+
+func _paint(i: int, size: float, c: Color) -> void:
+	var p := _points[i]
+	if _times[i] > start + length + 0.001:
+		# The beads for holding stand in a circle around the light.
+		var a := (_times[i] - start - length) / hold * TAU
+		p += Vector3(sin(a), cos(a), 0) * HOLD_RING
+	_beads.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), p))
+	_beads.set_instance_color(i, c)
+
+
+## Shows the state at this moment. The game calls it, so a pause stops it too.
+func show_at(now: float, delta: float) -> void:
+	var before := start - now
+	visible = before < PREVIEW
+	if not visible:
+		return
+	var come := clampf(1.0 - before / PREVIEW, 0.0, 1.0)
+	_light.position = at(now)
+	_light.scale = Vector3.ONE * smoothstep(0.0, 0.35, come)
+	if length <= 0.0:
+		_light.rotation.z = before * 0.6
+	_ring.visible = before > 0.0
+	_ring.scale = Vector3.ONE * lerpf(0.7, 2.6, clampf(before / PREVIEW, 0.0, 1.0))
+	_touch = maxf(0.0, _touch - delta * 2.0)
+	_halo.set_shader_parameter("strength", 0.35 + 0.65 * _touch)
+	if _beads:
+		# The path draws itself.
+		_beads.visible_instance_count = ceili(_points.size() * smoothstep(0.1, 0.9, come))
+
+
+## Goes away: the light flares up, the beads disappear one by one.
+func finish(good: bool) -> void:
+	_ring.visible = false
+	var tw := create_tween().set_parallel(true)
+	if _beads:
+		tw.tween_property(_beads, "visible_instance_count", 0, 0.35)
+	if good:
+		_halo.set_shader_parameter("strength", 1.0)
+		tw.tween_property(_light, "scale", Vector3.ONE * 2.2, 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		(_light.get_child(0) as Node3D).visible = false
+	else:
+		tw.tween_property(_light, "scale", Vector3.ONE * 0.01, 0.35)
+	tw.tween_property(_halo, "shader_parameter/strength", 0.0, 0.35)
+	tw.chain().tween_callback(queue_free)

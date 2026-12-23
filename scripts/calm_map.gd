@@ -1,0 +1,269 @@
+class_name CalmMap
+## Builds the warm-up and the cool-down: short exercises that change with the
+## seed. Everything counts in steps of one bar (two bars in fast songs, so a step
+## always takes 2 to 3.5 seconds). q is a quarter of a step.
+##
+## Events besides those of MapGen, see calm.gd:
+##  exercise – name and hint of what comes now
+##  flow     – a light to follow with one hand, paths see Flow._shape()
+##  breath   – the breathing ring
+
+## Exercises and their share of the time. "arms" and "legs" stand for one of
+## the exercises below. All shares are even: left and right take turns.
+const WARMUP := [["loosen", 8], ["middle", 6], ["middle", 6], ["middle", 6], ["combo", 8], ["ready", 4]]
+const COOLDOWN := [["flow", 6], ["stretch", 6], ["stretch", 6], ["breathe", 12]]
+
+## [name, hint]
+const TEXTS := {
+	"circle": ["ARME KREISEN", "Folge dem Licht mit der Faust"],
+	"wings": ["FLÜGEL", "Arme weit auf und wieder zu"],
+	"eight": ["LIEGENDE ACHT", "Male die Acht nach"],
+	"jabs": ["LOCKERE SCHLÄGE", "Ganz leicht, den Arm lang machen"],
+	"stars": ["STERNE GREIFEN", "Berühren reicht"],
+	"steps": ["SEITSCHRITTE", "Zur Seite, dann den Stern greifen"],
+	"squats": ["TIEF UND HOCH", "Leicht in die Knie, dann strecken"],
+	"combo": ["ERSTE KOMBI", ""],
+	"ready": ["DURCHATMEN", "Gleich geht es los"],
+	"flow": ["LANGSAM FLIESSEN", "Folge dem Licht, ganz ruhig"],
+	"over": ["SEITE DEHNEN", "Arm über den Kopf und halten"],
+	"across": ["SCHULTER DEHNEN", "Arm vor die Brust und halten"],
+	"wide": ["BRUST ÖFFNEN", "Arme weit auf und halten"],
+	"forward": ["RÜCKEN RUND", "Hände weit nach vorn und halten"],
+	"high": ["GANZ GROSS", "Nach oben strecken und halten"],
+	"breathe": ["TIEF ATMEN", "Atme mit dem Ring"],
+	"rest": ["NUR NOCH ATMEN", "Lass die Arme hängen"],
+	"bye": ["GUT GEMACHT!", "Bis zum nächsten Mal"],
+}
+## Places of the stars: outwards and up from the middle of the shoulders.
+const STARS := [[0.32, 0.4], [0.5, 0.12], [0.3, -0.36], [0.42, 0.28], [-0.1, 0.3], [0.44, -0.2]]
+
+
+static func generate(track: Dictionary, mode: String, seed: int, without: Array = []) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, mode])
+	var bar := 240.0 / float(track["bpm"])
+	var bars := 0
+	for s in track["sections"]:
+		bars += int(s["bars"])
+	var per_step := 1 if bar >= 2.0 else 2
+	var step := bar * per_step
+	# The first two bars are empty to get ready.
+	var steps := (bars - 2) / per_step
+	var parts := WARMUP if mode == "warmup" else COOLDOWN
+	var names := _choose(mode, without, rng)
+	var total := 0
+	for p in parts:
+		total += int(p[1])
+	var events: Array = []
+	var done := 0
+	for i in parts.size():
+		var from := int(done * steps / float(total) / 2.0) * 2
+		done += int(parts[i][1])
+		var n := int(done * steps / float(total) / 2.0) * 2 - from
+		if n > 0:
+			_add(events, names[i], bar * 2.0 + from * step, step, n, rng)
+	events.sort_custom(func(a, b): return a["t"] < b["t"])
+	return events
+
+
+## The exercises of today, in order.
+static func _choose(mode: String, without: Array, rng: RandomNumberGenerator) -> Array:
+	if mode == "cooldown":
+		var stretches := [["over", "across"][rng.randi() % 2], ["wide", "forward", "high"][rng.randi() % 3]]
+		_shuffle(stretches, rng)
+		return ["flow"] + stretches + ["breathe"]
+	var arms := ["jabs", "stars", "eight"]
+	_shuffle(arms, rng)
+	var middle := [arms[0], arms[1], arms[2]]
+	if not "dodging" in without:
+		middle[1] = "steps"
+		if not "squats" in without:
+			middle[2] = "squats"
+	_shuffle(middle, rng)
+	# The knees come last, when the rest is warm.
+	if middle[0] == "squats":
+		middle.reverse()
+	return [["circle", "wings"][rng.randi() % 2]] + middle + ["combo", "ready"]
+
+
+static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(a.size() - 1, 0, -1):
+		var k := rng.randi_range(0, i)
+		var x: Variant = a[i]
+		a[i] = a[k]
+		a[k] = x
+
+
+static func _add(events: Array, id: String, t0: float, step: float, n: int, rng: RandomNumberGenerator) -> void:
+	_say(events, t0, id)
+	var first := "L" if rng.randf() < 0.5 else "R"
+	match id:
+		"circle", "wings", "eight":
+			_flows(events, id, t0, step, n, first, rng, 1.5 if id == "eight" else 2.0)
+		"jabs":
+			_jabs(events, t0, step, n, first, rng)
+		"stars":
+			_stars(events, t0, step, n, first, rng)
+		"steps":
+			_steps(events, t0, step, n, first)
+		"squats":
+			_squats(events, t0, step, n)
+		"combo":
+			_combo(events, t0, step, n, rng)
+		"ready":
+			_ready_up(events, t0, step, n)
+		"flow":
+			_flows(events, ["circle", "wings", "eight", "arc"][rng.randi() % 4], t0, step, n, first, rng, 1.0)
+		"breathe":
+			_breathe(events, t0, step, n)
+		_:
+			_stretch(events, id, t0, step, n, first)
+
+
+## When an exercise begins, or -1.
+static func start_of(events: Array, text: String) -> float:
+	for e in events:
+		if e["type"] == "exercise" and e["text"] == text:
+			return e["t"]
+	return -1.0
+
+
+static func _say(events: Array, t: float, id: String) -> void:
+	events.append({"t": t, "type": "exercise", "text": TEXTS[id][0], "hint": TEXTS[id][1]})
+
+
+static func _other(hand: String) -> String:
+	return "R" if hand == "L" else "L"
+
+
+static func _flow(events: Array, t: float, hand: String, path: String, length: float, more := {}) -> void:
+	var e := {"t": t, "type": "flow", "hand": hand, "path": path, "len": length}
+	e.merge(more)
+	events.append(e)
+
+
+static func _both(events: Array, t: float, path: String, length: float, more := {}) -> void:
+	for hand: String in ["L", "R"]:
+		_flow(events, t, hand, path, length, more)
+
+
+static func _star(events: Array, t: float, hand: String, at: Array) -> void:
+	_flow(events, t, hand, "star", 0.0, {"x": at[0], "y": at[1]})
+
+
+## One hand, the other one, then both. Two steps each.
+static func _flows(events: Array, path: String, t0: float, step: float, n: int, first: String, rng: RandomNumberGenerator, turns: float) -> void:
+	var dir := 1.0 if rng.randf() < 0.5 else -1.0
+	for i in n / 2:
+		var t := t0 + i * 2 * step
+		var more := {"turns": turns, "dir": dir if i % 2 == 0 else -dir}
+		if i >= 2 or path == "wings" and turns == 1.0:
+			# Two eights at once would get in each other's way.
+			_both(events, t, "circle" if path == "eight" else path, 1.75 * step, more)
+		else:
+			# Single hands go the same way, so both sides do the same.
+			more["dir"] = dir
+			_flow(events, t, first if i == 0 else _other(first), path, 1.75 * step, more)
+
+
+## Two light punches per step. They wander up, down or outwards.
+static func _jabs(events: Array, t0: float, step: float, n: int, first: String, rng: RandomNumberGenerator) -> void:
+	var way := rng.randi() % 3
+	for i in n:
+		var f := float(i) / maxi(n - 1, 1)
+		var y: float = [lerpf(-0.14, 0.16, f), lerpf(0.16, -0.14, f), 0.1 * sin(f * TAU)][way]
+		var x: float = 0.0 if way < 2 else 0.12 * (i % 2)
+		for k in 2:
+			var hand := first if k == 0 else _other(first)
+			var t := t0 + (i + 0.5 * k) * step
+			events.append(MapGen._punch(t, hand, "jab", y, x * (-1.0 if hand == "L" else 1.0)))
+			# Both fists together at the end.
+			if i == n - 1:
+				events.append(MapGen._punch(t, _other(hand), "jab", y, x * (1.0 if hand == "L" else -1.0)))
+
+
+## Two stars per step: the same place left and right.
+static func _stars(events: Array, t0: float, step: float, n: int, first: String, rng: RandomNumberGenerator) -> void:
+	var places := STARS.duplicate()
+	_shuffle(places, rng)
+	for i in n:
+		var t := t0 + i * step
+		if i == n - 1:
+			_star(events, t, "L", STARS[0])
+			_star(events, t, "R", STARS[0])
+			return
+		_star(events, t, first, places[i % places.size()])
+		_star(events, t + 0.5 * step, _other(first), places[i % places.size()])
+
+
+## Around a wall to one side, and a star out there.
+static func _steps(events: Array, t0: float, step: float, n: int, first: String) -> void:
+	for i in n:
+		var free := first if i % 2 == 0 else _other(first)
+		events.append({"t": t0 + i * step, "type": "wall", "side": _other(free)})
+		_star(events, t0 + (i + 0.5) * step, free, [0.5, 0.1 if i % 4 < 2 else 0.3])
+
+
+## Under a bar, a bit lower each time, and every other time up to the stars.
+static func _squats(events: Array, t0: float, step: float, n: int) -> void:
+	for i in n:
+		events.append({"t": t0 + i * step, "type": "bar", "y": lerpf(0.16, 0.04, float(i) / maxi(n - 1, 1))})
+		if i % 2 == 1:
+			for hand: String in ["L", "R"]:
+				_star(events, t0 + (i + 0.5) * step, hand, STARS[0])
+
+
+## Two slow combinations of the easy ones. Every other time the hands swap.
+static func _combo(events: Array, t0: float, step: float, n: int, rng: RandomNumberGenerator) -> void:
+	var pairs := [0, 3]
+	var triples := [1, 2]
+	for i in n:
+		var id: int = pairs[rng.randi() % 2] if i == 0 else triples[rng.randi() % 2] if i == n / 2 else -1
+		if id >= 0:
+			events.append({"t": t0 + i * step, "type": "call", "combo": id})
+			pairs = [id, id]
+		var punches: Array = MapGen.COMBOS[pairs[0]][2]
+		for k in punches.size():
+			var hand: String = punches[k][0]
+			var e := MapGen._punch(t0 + (i + k * 0.25) * step, hand if i % 2 == 0 else _other(hand), punches[k][1], 0.0)
+			e["group"] = i
+			e["of"] = punches.size()
+			events.append(e)
+
+
+## One deep breath with both arms, then two double punches: ready.
+static func _ready_up(events: Array, t0: float, step: float, n: int) -> void:
+	_both(events, t0, "loop", 1.75 * step)
+	if n < 3:
+		return
+	for k in 2:
+		for hand: String in ["L", "R"]:
+			events.append(MapGen._punch(t0 + (2 + 0.5 * k) * step, hand, "jab", 0.0))
+
+
+## Three steps each: move there and hold. One side after the other, or twice both.
+static func _stretch(events: Array, path: String, t0: float, step: float, n: int, first: String) -> void:
+	for i in n / 3:
+		var t := t0 + i * 3 * step
+		var more := {"hold": 1.5 * step}
+		if path in ["over", "across"]:
+			# Never one side more than the other.
+			if i < n / 6 * 2:
+				_flow(events, t, first if i % 2 == 0 else _other(first), path, step, more)
+		else:
+			_both(events, t, path, step, more)
+
+
+## 1.5 steps in and 2.25 out: 4 and 6 seconds at 90 BPM. The hands go along,
+## the last breath is without them.
+static func _breathe(events: Array, t0: float, step: float, n: int) -> void:
+	var rounds := n / 4
+	for i in rounds:
+		var t := t0 + i * 4 * step
+		events.append({"t": t, "type": "breath", "in": 1.5 * step, "out": 2.25 * step})
+		if i < rounds - 1 or rounds == 1:
+			_both(events, t, "loop", 3.75 * step, {"up": 0.4})
+		else:
+			_say(events, t, "rest")
+		if i == rounds - 1:
+			_say(events, t + 3.25 * step, "bye")
