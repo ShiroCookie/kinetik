@@ -57,7 +57,15 @@ func appear(delay: float) -> void:
 
 
 func set_text(t: String) -> void:
-	_label.text = t
+	text = t
+	if _label:
+		_label.text = t
+
+
+func set_symbol(t: String) -> void:
+	symbol = t
+	if _symbol_label:
+		_symbol_label.text = t
 
 
 func tick(delta: float) -> void:

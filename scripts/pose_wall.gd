@@ -45,10 +45,10 @@ var _rings := {}
 
 
 ## All ids up to a level, mirrored ones included.
-static func ids(level: int) -> Array[String]:
+static func ids(level: int, squats := true) -> Array[String]:
 	var out: Array[String] = []
 	for id: String in POSES:
-		if POSES[id]["level"] <= level:
+		if POSES[id]["level"] <= level and (squats or POSES[id]["head"].y < 0.2):
 			out.append(id)
 			if id.ends_with("_l"):
 				out.append(id.trim_suffix("_l") + "_r")

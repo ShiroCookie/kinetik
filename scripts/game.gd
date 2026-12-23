@@ -72,7 +72,7 @@ var stats := {
 
 ## track: an entry of music/tracks.json. info: a line shown before the start,
 ## e.g. "Block 2 / 6". lead_in: seconds of countdown before the music.
-## options: "adaptive" (bool), "poses" (bool, pose walls between the dodges),
+## options: "adaptive" (bool), "without" (see MapGen.generate()),
 ## "modifier" (see MapGen.MODIFIERS), "seed".
 func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info := "", lead_in := LEAD_IN, options := {}) -> void:
 	main = p_main
@@ -87,7 +87,7 @@ func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info :
 	_base_level = intensity
 	var seed: int = options.get("seed", 42 if main.autotest else randi())
 	for i in range(maxi(1, level - 1), mini(4, level + 1) + 1) if adaptive else [level]:
-		_maps[i] = MapGen.generate(track, mode, i, seed, modifier, options.get("poses", false))
+		_maps[i] = MapGen.generate(track, mode, i, seed, modifier, options.get("without", []))
 	events = _maps[level]
 	length = float(track["length"])
 	stats["title"] = "%s · %s" % [track["title"], MapGen.MODE_NAMES[mode]]
@@ -370,6 +370,8 @@ func _update_obstacles() -> void:
 				stats["dodges"] += 1
 				if o.type != "wall":
 					stats["squats"] += 1
+					# Lifting the body by about 40 cm.
+					stats["kcal"] += 0.3 * _weight_factor()
 				stats["score"] += 150 * _multiplier()
 				Fx.popup(self, head + Vector3(0, 0.25, -1.0), "AUSGEWICHEN", Fx.GOOD)
 		if o.position.z > head.z + 2.5:
@@ -466,7 +468,12 @@ func _multiplier() -> int:
 	return mini(4, 1 + int(stats["combo"]) / 8)
 
 
-## Very rough estimate: base metabolic effort plus a share from hand speed.
+## Calories grow with the body weight, the numbers below are for 75 kg.
+func _weight_factor() -> float:
+	return main.settings.weight / 75.0
+
+
+## Rough estimate: base metabolic effort plus a share from hand speed.
 func _update_kcal(delta: float) -> void:
 	if song_time < 0.0:
 		return
@@ -475,7 +482,7 @@ func _update_kcal(delta: float) -> void:
 	for hand in main.hands.values():
 		hand_speed += minf(hand.velocity.length(), 6.0)
 	var kcal_per_min := 4.0 + hand_speed * 0.9
-	stats["kcal"] += kcal_per_min * delta / 60.0
+	stats["kcal"] += kcal_per_min * _weight_factor() * delta / 60.0
 
 
 func _update_hud() -> void:

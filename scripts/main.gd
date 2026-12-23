@@ -44,6 +44,8 @@ var settings := Settings.new()
 var version := {"build": 0, "commit": "dev"}
 var _update_url := ""
 var _update_http: HTTPRequest
+## Seconds and bytes of the running download.
+var _loaded := []
 var arena: Arena
 var _diag_text := ""
 var _pose_timer := 0.0
@@ -442,7 +444,7 @@ func _plan_workout(minutes: int) -> Array:
 	var mains := _tracks_with_role("main")
 	if not autotest:
 		mains.shuffle()
-	var modes := ["rhythmus", "ausweichen", "mix"]
+	var modes := ["rhythmus", "ausweichen", "mix"] if settings.dodging else ["rhythmus"]
 	if settings.poses:
 		modes.append("posen")
 	var budget := minutes * 60.0 - float(warm["length"]) - float(cool["length"])
@@ -466,19 +468,19 @@ func _plan_workout(minutes: int) -> Array:
 
 
 func start_workout(minutes: int) -> void:
-	_start_session("Workout %d" % minutes, _plan_workout(minutes), {"adaptive": settings.adaptive, "poses": settings.poses})
+	_start_session("Workout %d" % minutes, _plan_workout(minutes), {"adaptive": settings.adaptive, "without": settings.without()})
 
 
 func start_free() -> void:
 	_start_session(menus.free_kind(), [{"track": tracks[menus.free_track],
 		"mode": Menus.FREE_MODES[menus.free_mode], "intensity": menus.free_level}],
-		{"poses": settings.poses})
+		{"without": settings.without()})
 
 
 func start_challenge() -> void:
 	var c := challenge()
 	_start_session(CHALLENGE, [{"track": c["track"], "mode": "mix", "intensity": 3}],
-		{"modifier": c["modifier"], "seed": c["seed"]})
+		{"modifier": c["modifier"], "seed": c["seed"], "without": settings.without()})
 
 
 ## Today's challenge: song, twist and beat map follow from the date, so it is
@@ -604,10 +606,28 @@ func _test_menus() -> void:
 	_set_pull("L", 0.0)
 	print("TEST slider ok=", up > 1.9 and up < 2.05 and player_height == MIN_HEIGHT and _dragging.is_empty())
 	player_height = 1.75
-	for page: String in ["look", "settings", "free", "main"]:
-		open_page(page)
+	# 4 MB/s, 20 of 100 MB done.
+	for i in 21:
+		_download_text(i * 1_000_000, 100_000_000, i * 0.25)
+	print("TEST download ok=", _download_text(20_000_000, 100_000_000, 5.0) == "Lade Update … 20 %\n4,0 MB/s · noch 20 s")
+	_loaded.clear()
+	# Leaving things out must work in every mode and at every level.
+	var clean := true
+	for m: String in MapGen.MODE_NAMES:
+		for l in [1, 2, 3, 4]:
+			for e in MapGen.generate(tracks[1], m, l, 7, "", ["squats", "guards"]):
+				clean = clean and not e["type"] in ["bar", "slant", "guard"] and (e["type"] != "pose" or PoseWall.pose(e["pose"])["head"].y < 0.2)
+			for e in MapGen.generate(tracks[1], m, l, 7, "", ["dodging", "poses"]):
+				clean = clean and not e["type"] in ["bar", "slant", "wall"]
+	print("TEST without ok=", clean)
+	for page: String in ["look", "Körper", "Training", "Ton", "Grafik", "free", "main"]:
+		if page in Menus.TABS:
+			open_page("settings")
+			menus.show_tab(page)
+		else:
+			open_page(page)
 		for b in menus.buttons.duplicate():
-			if page != "main" and b.is_visible_in_tree() and not b.text in ["Zurück", "START"]:
+			if page != "main" and b.is_visible_in_tree() and not b.text in ["Zurück", "START"] and not b.text in Menus.TABS:
 				b.pressed.emit()
 	menus.rebuild()
 	var fresh := Settings.new()
@@ -636,7 +656,7 @@ func _process(delta: float) -> void:
 	if menus.page == "main":
 		menus.fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	elif menus.page == "settings":
-		menus.graphics_label.text = "Gerade stehen und geradeaus schauen …" if measuring else graphics_info()
+		menus.settings_note("Gerade stehen und geradeaus schauen …" if measuring else "")
 	if shot_dir != "":
 		_shots()
 	if desktop:
@@ -662,7 +682,7 @@ func _process(delta: float) -> void:
 	if _update_http and _update_http.get_http_client_status() == HTTPClient.STATUS_BODY:
 		var total := _update_http.get_body_size()
 		if total > 0:
-			menus.update_label.text = "Lade Update … %d %%" % (100 * _update_http.get_downloaded_bytes() / total)
+			menus.update_label.text = _download_text(_update_http.get_downloaded_bytes(), total, Time.get_ticks_msec() / 1000.0)
 
 
 var _slow_time := 0.0
@@ -890,7 +910,9 @@ func _shots() -> void:
 		["cooldown", "ausklang", "cooldown", 12.0],
 		["ergebnis", "results", "", 0.0],
 		["songauswahl", "page", "free", 0.0],
-		["einstellungen", "page", "settings", 0.0],
+		["einstellungen", "page", "settings", 0.0, "Training"],
+		["einstellungen_koerper", "page", "settings", 0.0, "Körper"],
+		["einstellungen_grafik", "page", "settings", 0.0, "Grafik"],
 		["deckung", "neon_puls", "rhythmus", -2.0],
 		["aussehen", "page", "look", 0.0],
 		["posen", "tiefgang", "posen", -3.0],
@@ -950,6 +972,8 @@ func _shots() -> void:
 			open_page(step[2])
 		elif _frames == 30:
 			_save_shot(step[0])
+		elif _frames == 5 and step.size() > 4:
+			menus.show_tab(step[4])
 		return
 	if step[1] == "":
 		# Step back a little so the whole menu fits the flat screenshot.
@@ -1065,12 +1089,30 @@ func _check_update() -> void:
 		["User-Agent: kinetik-game", "Accept: application/vnd.github+json"])
 
 
+## Progress, rate and time left. The rate is the average of the last seconds, so
+## the time left does not jump around.
+func _download_text(done: int, total: int, now: float) -> String:
+	if _loaded.is_empty() or now - _loaded[-1][0] >= 0.25:
+		_loaded.append([now, done])
+	while _loaded.size() > 2 and now - _loaded[0][0] > 5.0:
+		_loaded.pop_front()
+	var text := "Lade Update … %d %%" % (100 * done / total)
+	var seconds: float = now - _loaded[0][0]
+	var rate: float = (done - int(_loaded[0][1])) / maxf(seconds, 0.001)
+	if seconds < 1.0 or rate <= 0.0:
+		return text
+	var left := ceili((total - done) / rate)
+	return text + "\n%s MB/s · noch %s" % [("%.1f" % (rate / 1e6)).replace(".", ","),
+		"%d s" % left if left < 60 else "%d:%02d Min" % [left / 60, left % 60]]
+
+
 ## Downloads the new build next to the running one, swaps it in and restarts.
 func start_update() -> void:
 	if _update_url == "" or _update_http:
 		return
 	var exe := OS.get_executable_path()
 	var tmp := exe + ".download"
+	_loaded.clear()
 	_update_http = HTTPRequest.new()
 	_update_http.download_file = tmp
 	add_child(_update_http)

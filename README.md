@@ -21,11 +21,13 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 
 ## Stand: Prototyp
 
-- **Workout-Generator** für 10, 20 oder 30 Minuten. Er verbindet die Modi zu einem Training:
+- **Workout-Generator** für 10, 20 oder 30 Minuten, in den Einstellungen auch kürzer (ab 5) oder länger (bis 45). Er verbindet die Modi zu einem Training:
   1. Aufwärmen
   2. Blöcke mit Rhythmus, Ausweichen, Mix und Posen, die Intensität steigt erst und sinkt dann wieder
   3. Cool-down mit Streck-Zielen
   4. Zwischen den Blöcken eine kurze Verschnaufpause
+- **Inhalt wählbar:** Ausweichen, Kniebeugen, Posen und Deckung lassen sich einzeln abschalten. Ohne Kniebeugen kommen statt der Balken Wände, ohne Ausweichen und Posen arbeiten nur die Arme.
+- **Kalorien** werden aus Körpergewicht, Handbewegung und Kniebeugen geschätzt.
 - **Freies Spiel:** Song, Modus und Stufe frei wählbar, mit Hörprobe und eigenem Rekord je Kombination.
 - **Tages-Challenge:** Jeden Tag ein anderer Song mit einer Besonderheit (Haken-Tag, Beine-Tag, Blitz, Doppelschlag). Sie ist den ganzen Tag gleich, damit du deinen Bestwert schlagen kannst.
 - **Stufe passt sich an:** Triffst du im Workout fast alles, wird es alle vier Takte schwerer, sonst leichter. In den Einstellungen abschaltbar.

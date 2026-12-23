@@ -4,6 +4,9 @@ extends RefCounted
 
 const PATH := "user://kinetik_settings.json"
 const LEVEL_NAMES := ["", "Leicht", "Normal", "Schwer", "Extrem"]
+const LENGTHS := [[5, 10, 15], [10, 20, 30], [20, 30, 45]]
+const MIN_WEIGHT := 40
+const MAX_WEIGHT := 160
 ## Pixels per eye the displays of the Steam Frame have.
 const DISPLAY := 2160
 ## To choose from: SteamVR's choice, then 100, 120 and 140 % of the displays.
@@ -21,6 +24,14 @@ var level := 2
 var adaptive := true
 ## Body height in metres, 0 = never measured.
 var height := 0.0
+## Body weight in kilograms, for the calories.
+var weight := 75
+## What a training contains. Without dodging only the arms work.
+var dodging := true
+var squats := true
+var guards := true
+## Length of the three trainings on the main page, see LENGTHS.
+var lengths := 1
 ## Looks, see Skins.
 var glove := "armor"
 var orb := "core"
@@ -52,6 +63,11 @@ func load_file(p_path := PATH) -> void:
 		level = clampi(int(d.get("level", level)), 1, 3)
 		adaptive = bool(d.get("adaptive", adaptive))
 		height = float(d.get("height", 0.0))
+		weight = clampi(int(d.get("weight", weight)), MIN_WEIGHT, MAX_WEIGHT)
+		dodging = bool(d.get("dodging", dodging))
+		squats = bool(d.get("squats", squats))
+		guards = bool(d.get("guards", guards))
+		lengths = clampi(int(d.get("lengths", lengths)), 0, LENGTHS.size() - 1)
 		glove = _choice(d, "glove", glove, Skins.GLOVES)
 		orb = _choice(d, "orb", orb, Skins.ORBS)
 		obstacle = _choice(d, "obstacle", obstacle, Skins.OBSTACLES)
@@ -71,6 +87,15 @@ static func _choice(d: Dictionary, key: String, default: String, options: Dictio
 	return id if options.has(id) else default
 
 
+## What to leave out of the beat maps, see MapGen.generate().
+func without() -> Array[String]:
+	var out: Array[String] = []
+	for part: String in ["dodging", "squats", "guards", "poses"]:
+		if not get(part):
+			out.append(part)
+	return out
+
+
 func apply_look() -> void:
 	Skins.glove = glove
 	Skins.orb = orb
@@ -81,7 +106,7 @@ func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height,
-			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses, "foveation": foveation,
+			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "lengths": lengths, "glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses, "foveation": foveation,
 			"resolution": resolution, "smoothing": smoothing, "refresh": refresh}, " "))
 
 

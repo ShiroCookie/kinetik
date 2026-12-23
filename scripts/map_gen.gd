@@ -45,13 +45,16 @@ const GUARD_EVERY := 8
 const POSE_EVERY := 4
 
 
-static func generate(track: Dictionary, mode: String, intensity: int, seed: int, modifier := "", poses := false) -> Array:
+## without: parts to leave out: "dodging", "squats", "guards", "poses".
+static func generate(track: Dictionary, mode: String, intensity: int, seed: int, modifier := "", without: Array = []) -> Array:
 	var rng := RandomNumberGenerator.new()
 	var beat := 60.0 / float(track["bpm"])
 	var bar_len := beat * 4.0
 	var events: Array = []
 	var bar := 0
 	var wall_side := "L"
+	var poses := not "poses" in without
+	var squats := not "squats" in without
 	for section in track["sections"]:
 		var energy := int(section["energy"])
 		for i in int(section["bars"]):
@@ -62,26 +65,39 @@ static func generate(track: Dictionary, mode: String, intensity: int, seed: int,
 			# Leave the first two bars empty to get ready.
 			if bar <= 2:
 				continue
-			var phrase_dodge := mode == "ausweichen" or (mode == "mix" and (bar / 4) % 2 == 1)
+			var phrase_dodge := not "dodging" in without and (mode == "ausweichen" or (mode == "mix" and (bar / 4) % 2 == 1))
 			match mode:
 				"warmup", "cooldown":
 					_calm_bar(events, t0, beat, energy, mode, rng)
 				"posen":
-					_pose_bar(events, t0, beat, energy, intensity, bar, rng)
+					_pose_bar(events, t0, beat, energy, intensity, bar, rng, squats)
 				_:
 					if poses and phrase_dodge and energy >= 1 and bar % POSE_EVERY == 3:
-						_pose_bar(events, t0, beat, energy, maxi(intensity, 2), bar, rng)
+						_pose_bar(events, t0, beat, energy, maxi(intensity, 2), bar, rng, squats)
 					elif phrase_dodge and energy >= 1:
 						wall_side = _dodge_bar(events, t0, beat, energy, intensity, wall_side, i, rng)
 					else:
-						if intensity >= 2 and energy >= 2 and bar % GUARD_EVERY == 5:
+						if intensity >= 2 and energy >= 2 and not "guards" in without and bar % GUARD_EVERY == 5:
 							_guard_bar(events, t0, beat)
 						else:
 							_punch_bar(events, t0, beat, energy, intensity, i, rng)
 	if modifier != "":
 		_modify(events, modifier)
+	if not squats:
+		_no_squats(events)
 	events.sort_custom(func(a, b): return a["t"] < b["t"])
 	return events
+
+
+## Everything to duck under becomes a wall to step around.
+static func _no_squats(events: Array) -> void:
+	var side := "L"
+	for e in events:
+		if e["type"] in ["bar", "slant"]:
+			e["type"] = "wall"
+			e["side"] = side
+		if e["type"] == "wall":
+			side = "R" if e["side"] == "L" else "L"
 
 
 static func _modify(events: Array, modifier: String) -> void:
@@ -108,8 +124,8 @@ static func _guard_bar(events: Array, t0: float, beat: float) -> void:
 
 
 ## A pose on the first beat, then time to get back and two punches.
-static func _pose_bar(events: Array, t0: float, beat: float, energy: int, intensity: int, bar: int, rng: RandomNumberGenerator) -> void:
-	var ids := PoseWall.ids(intensity)
+static func _pose_bar(events: Array, t0: float, beat: float, energy: int, intensity: int, bar: int, rng: RandomNumberGenerator, squats := true) -> void:
+	var ids := PoseWall.ids(intensity, squats)
 	var id := ids[rng.randi() % ids.size()]
 	var kind := "hook" if intensity >= 3 and rng.randf() < 0.5 else "jab"
 	# The easy level alternates between poses and punches.

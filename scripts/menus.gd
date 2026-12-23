@@ -6,7 +6,6 @@ extends Node3D
 ## Round buttons are close enough to punch. Flat ones (PanelButton) sit on the
 ## boards behind them and are chosen with the controller's beam.
 
-const WORKOUT_MINUTES := [10, 20, 30]
 const FREE_MODES := ["rhythmus", "ausweichen", "mix", "posen"]
 const WEEKDAYS := ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
 const VIOLET := Color("a855f7")
@@ -37,15 +36,14 @@ var _free_panel: Node3D
 var _free_mode_button: PunchButton
 var _free_level_button: PunchButton
 
-var _settings_panel: Node3D
-var _level_chips := {}
-var _adaptive_chip: PanelButton
-var _poses_chip: PanelButton
-var _foveation_chip: PanelButton
-var _resolution_chip: PanelButton
-var _smoothing_chip: PanelButton
-var _refresh_chip: PanelButton
-var graphics_label: Label3D
+## The open part of the settings, see TABS.
+var tab := "Training"
+var _tab_nodes := {}
+var _tab_chips := {}
+## Bring the buttons of the settings in line with the values.
+var _updaters: Array[Callable] = []
+var _note: Label3D
+var _length_buttons: Array[PunchButton] = []
 var height_slider: PanelSlider
 ## Flat buttons of the look page: {"glove": {id: button}, "orb": …, "obstacle": …}.
 var look_chips := {}
@@ -203,9 +201,10 @@ func _build_main() -> void:
 	p.add_child(hint_board)
 	_hint = _text(hint_board, "", 52, Fx.TEXT, Vector3.ZERO, 0.0023)
 
-	for i in WORKOUT_MINUTES.size():
-		var m: int = WORKOUT_MINUTES[i]
-		_button(p, "Workout\n%d Min" % m, Fx.RIGHT, -32.0 + i * 32.0, TOP, func(): main.start_workout(m), str(m))
+	_length_buttons.clear()
+	for i in 3:
+		_length_buttons.append(_button(p, "", Fx.RIGHT, -32.0 + i * 32.0, TOP, func(): main.start_workout(_minutes(i)), str(_minutes(i))))
+	_refresh_lengths()
 	_button(p, "Freies\nSpiel", Fx.LEFT, -52, LOW, func(): main.open_page("free"))
 	_button(p, "Tages-\nChallenge", Fx.WARN, -26, LOW, func(): main.start_challenge(), "!")
 	_button(p, "Aussehen", VIOLET, 0, LOW, func(): main.open_page("look"))
@@ -224,6 +223,16 @@ func _build_main() -> void:
 	_stats_panel = Node3D.new()
 	_place(_stats_panel, -62, 0.66, 2.1)
 	p.add_child(_stats_panel)
+
+
+func _minutes(i: int) -> int:
+	return Settings.LENGTHS[main.settings.lengths][i]
+
+
+func _refresh_lengths() -> void:
+	for i in _length_buttons.size():
+		_length_buttons[i].set_text("Workout\n%d Min" % _minutes(i))
+		_length_buttons[i].set_symbol(str(_minutes(i)))
 
 
 func _wrapped(board: Node3D, y: float) -> Label3D:
@@ -352,59 +361,136 @@ func _refresh_free() -> void:
 # ---------------------------------------------------------------- settings
 
 ## Rows of the settings board from top to bottom.
-const ROWS := [0.75, 0.555, 0.36, 0.165, -0.03, -0.225, -0.42, -0.615]
+const ROWS := [0.55, 0.32, 0.09, -0.14, -0.37]
+const TABS := ["Körper", "Training", "Ton", "Grafik"]
+const TIP := "Auf ein Feld zeigen und den Abzug drücken, Regler dabei ziehen"
 
 
 func _build_settings() -> void:
 	var p := _page("settings")
-	# Texts and bars are redrawn after every change, the buttons stay.
-	_settings_panel = _board(p, Vector2(3.0, 2.15), Fx.GOOD, 0, 1.17, 2.6)
-	var fixed := Node3D.new()
-	_place(fixed, 0, 1.17, 2.6)
-	p.add_child(fixed)
+	var board := _board(p, Vector2(3.0, 2.15), Fx.GOOD, 0, 1.17, 2.6)
 	var set: Settings = main.settings
-	var changes := [
-		func(d: int): set.music = clampi(set.music + d, 0, 10),
-		func(d: int): set.sfx = clampi(set.sfx + d, 0, 10),
-		func(d: int): main.store.set_goal(main.store.weekly_goal_min + d * 15)]
-	for i in changes.size():
-		_plus_minus(fixed, -0.42, 1.02, ROWS[i], func(d: int): _change(func(): changes[i].call(d)))
-	height_slider = PanelSlider.new()
-	height_slider.low = main.MIN_HEIGHT
-	height_slider.high = main.MAX_HEIGHT
-	height_slider.size = Vector2(1.14, 0.16)
-	height_slider.setup("", Fx.GOOD)
-	height_slider.position = Vector3(0.3, ROWS[3], 0.03)
-	height_slider.changed.connect(func(v: float):
-		main.set_height(v)
-		_refresh_settings())
-	height_slider.dropped.connect(func(): _change(func(): pass))
-	fixed.add_child(height_slider)
-	buttons.append(height_slider)
-	_plus_minus(fixed, -0.42, 1.02, ROWS[3], func(d: int): _change(func(): main.set_height(main.player_height + d * 0.01)))
-	_level_chips.clear()
-	for l in [1, 2, 3]:
-		_level_chips[l] = _chip(fixed, Settings.LEVEL_NAMES[l], Vector2(0.52, 0.16), Fx.WARN, Vector2(-0.24 + (l - 1) * 0.57, ROWS[4]), func(): _change(func():
-			set.level = l
-			free_level = l))
-	_adaptive_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(-0.10, ROWS[5]), func(): _change(func(): set.adaptive = not set.adaptive))
-	_poses_chip = _chip(fixed, "", Vector2(0.8, 0.16), Fx.WARN, Vector2(0.76, ROWS[5]), func(): _change(func(): set.poses = not set.poses))
-	_foveation_chip = _chip(fixed, "", Vector2(0.72, 0.16), Fx.WARN, Vector2(-0.14, ROWS[6]), func(): _change(func():
-		set.foveation = (set.foveation + 1) % Settings.FOVEATION_NAMES.size()
-		main.apply_foveation()))
-	_resolution_chip = _chip(fixed, "", Vector2(0.66, 0.16), Fx.WARN, Vector2(0.59, ROWS[6]), func(): _change(func():
-		set.resolution = Settings.RESOLUTIONS[(Settings.RESOLUTIONS.find(set.resolution) + 1) % Settings.RESOLUTIONS.size()]
-		main.apply_resolution()))
-	_refresh_chip = _chip(fixed, "", Vector2(0.4, 0.16), Fx.WARN, Vector2(1.16, ROWS[6]), func(): _change(func():
-		set.refresh = 72 if set.refresh > 72 else 90
-		main.apply_refresh()))
-	_smoothing_chip = _chip(fixed, "", Vector2(1.0, 0.16), Fx.WARN, Vector2(0.0, ROWS[7]), func(): _change(func():
-		set.smoothing = 2 if set.smoothing > 2 else 4
-		main.apply_smoothing()))
-	graphics_label = _text(fixed, "", 46, Fx.TEXT, Vector3(0, -0.81, 0), 0.0018)
-	_button(p, "Größe\nmessen", VIOLET, -28, LOW, func(): main.calibrate())
+	_updaters.clear()
+	_tab_nodes.clear()
+	for i in TABS.size():
+		var id: String = TABS[i]
+		_tab_chips[id] = _chip(board, id, Vector2(0.64, 0.18), Fx.GOOD, Vector2(-1.02 + i * 0.68, 0.88), func(): show_tab(id))
+		_tab_nodes[id] = Node3D.new()
+		board.add_child(_tab_nodes[id])
+
+	var t: Node3D = _tab_nodes["Körper"]
+	height_slider = _slider(t, 0, "Körpergröße", [main.MIN_HEIGHT, main.MAX_HEIGHT, 0.01],
+		func(): return main.player_height, func(v: float): main.set_height(v), func(v: float): return "%.2f m" % v)
+	_slider(t, 1, "Gewicht", [Settings.MIN_WEIGHT, Settings.MAX_WEIGHT, 1],
+		func(): return set.weight, func(v: float): set.weight = roundi(v), func(v: float): return "%d kg" % v)
+	_slider(t, 2, "Wochenziel", [15, 300, 15],
+		func(): return main.store.weekly_goal_min, func(v: float): main.store.set_goal(roundi(v)), func(v: float): return "%d Min" % v)
+	_text(t, "Das Gewicht zählt nur für die geschätzten Kalorien.\nAlles bleibt auf diesem Gerät.", 46, Fx.MUTED, Vector3(0, ROWS[3], 0), 0.0018)
+
+	t = _tab_nodes["Training"]
+	_choices(t, 0, "Stufe", [["Leicht", 1], ["Normal", 2], ["Schwer", 3]], func(): return set.level, func(v):
+		set.level = v
+		free_level = v)
+	_choices(t, 1, "Längen", Settings.LENGTHS.map(func(l): return ["%d/%d/%d" % l, Settings.LENGTHS.find(l)]),
+		func(): return set.lengths, func(v):
+			set.lengths = v
+			_refresh_lengths())
+	_switches(t, 2, "Inhalt", [["Ausweichen", "dodging"], ["Kniebeugen", "squats"]])
+	_switches(t, 3, "", [["Posen", "poses"], ["Deckung", "guards"]])
+	_switches(t, 4, "Verlauf", [["Passt sich an", "adaptive"]])
+
+	t = _tab_nodes["Ton"]
+	_slider(t, 0, "Musik", [0, 10, 1], func(): return set.music, func(v: float): set.music = roundi(v), func(v: float): return "%d" % v)
+	_slider(t, 1, "Effekte", [0, 10, 1], func(): return set.sfx, func(v: float): set.sfx = roundi(v), func(v: float): return "%d" % v)
+
+	t = _tab_nodes["Grafik"]
+	_choices(t, 0, "Pixel", Settings.RESOLUTIONS.map(func(r): return ["Standard" if r == 0 else "%d %%" % roundi(100.0 * r / Settings.DISPLAY), r]),
+		func(): return set.resolution, func(v):
+			set.resolution = v
+			main.apply_resolution())
+	_choices(t, 1, "Kanten", [["2×", 2], ["4×", 4]], func(): return set.smoothing, func(v):
+		set.smoothing = v
+		main.apply_smoothing())
+	_choices(t, 2, "Foveated", range(Settings.FOVEATION_NAMES.size()).map(func(i): return [Settings.FOVEATION_NAMES[i], i]),
+		func(): return set.foveation, func(v):
+			set.foveation = v
+			main.apply_foveation())
+	_choices(t, 3, "Bildrate", [["72 Hz", 72], ["90 Hz", 90]], func(): return set.refresh, func(v):
+		set.refresh = v
+		main.apply_refresh())
+
+	_note = _text(board, "", 46, Fx.TEXT, Vector3(0, -0.66, 0), 0.0018)
+	_text(board, TIP, 46, Fx.MUTED, Vector3(0, -0.95, 0), 0.0018)
+	_button(p, "Größe\nmessen", VIOLET, -28, LOW, func():
+		show_tab("Körper")
+		main.calibrate())
 	_button(p, "Aussehen", Fx.LEFT, 0, LOW, func(): main.open_page("look"))
 	_button(p, "Zurück", Fx.MUTED, 28, LOW, func(): main.open_page("main"), "", "back")
+	show_tab(tab)
+
+
+func show_tab(id: String) -> void:
+	tab = id
+	for key: String in _tab_nodes:
+		_tab_nodes[key].visible = key == id
+		_tab_chips[key].selected = key == id
+	_refresh_settings()
+
+
+## The line below the rows: a message, or what the graphics chip is doing.
+func settings_note(text: String) -> void:
+	_note.text = main.graphics_info() if text == "" and tab == "Grafik" else text
+
+
+func _row_name(parent: Node3D, row: int, text: String) -> void:
+	var l := _text(parent, text, 60, Fx.TEXT, Vector3(-1.38, ROWS[row], 0), 0.0018)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+## A row with minus, slider, plus and the value. span: [low, high, step].
+func _slider(parent: Node3D, row: int, text: String, span: Array, read: Callable, write: Callable, show: Callable) -> PanelSlider:
+	var y: float = ROWS[row]
+	_row_name(parent, row, text)
+	var s := PanelSlider.new()
+	s.low = span[0]
+	s.high = span[1]
+	s.step = span[2]
+	s.size = Vector2(1.14, 0.16)
+	s.setup("", Fx.GOOD)
+	s.position = Vector3(0.3, y, 0.03)
+	s.changed.connect(func(v: float):
+		write.call(v)
+		_refresh_settings())
+	s.dropped.connect(func(): _change(func(): pass))
+	parent.add_child(s)
+	buttons.append(s)
+	_plus_minus(parent, -0.42, 1.02, y, func(d: int): _change(func(): write.call(clampf(read.call() + d * s.step, s.low, s.high))))
+	var label := _text(parent, "", 54, Fx.TEXT, Vector3(1.29, y, 0), 0.0018)
+	_updaters.append(func():
+		s.value = read.call()
+		label.text = show.call(read.call()))
+	return s
+
+
+## A row of buttons of which one is chosen. options: [[text, value], …].
+func _choices(parent: Node3D, row: int, text: String, options: Array, read: Callable, write: Callable) -> void:
+	_row_name(parent, row, text)
+	var w := 1.92 / options.size()
+	for i in options.size():
+		var value: Variant = options[i][1]
+		var b := _chip(parent, options[i][0], Vector2(w - 0.05, 0.17), Fx.WARN, Vector2(-0.52 + (i + 0.5) * w, ROWS[row]), func(): _change(func(): write.call(value)))
+		_updaters.append(func(): b.selected = read.call() == value)
+
+
+## A row of on/off buttons. options: [[text, name of the setting], …].
+func _switches(parent: Node3D, row: int, text: String, options: Array) -> void:
+	_row_name(parent, row, text)
+	for i in options.size():
+		var key: String = options[i][1]
+		var b := _chip(parent, "", Vector2(0.91, 0.17), Fx.WARN, Vector2(-0.04 + i * 0.96, ROWS[row]), func(): _change(func(): main.settings.set(key, not main.settings.get(key))))
+		_updaters.append(func():
+			b.selected = main.settings.get(key)
+			b.set_text("%s: %s" % [options[i][0], "An" if b.selected else "Aus"]))
 
 
 ## A minus button at x0 and a plus button at x1.
@@ -421,38 +507,8 @@ func _change(what: Callable) -> void:
 
 
 func _refresh_settings() -> void:
-	var set: Settings = main.settings
-	_clear(_settings_panel)
-	_text(_settings_panel, "EINSTELLUNGEN", 52, Fx.MUTED, Vector3(0, 0.93, 0), 0.0018)
-	var rows := [["Musik", set.music / 10.0, "%d" % set.music], ["Effekte", set.sfx / 10.0, "%d" % set.sfx],
-		["Wochenziel", main.store.weekly_goal_min / 300.0, "%d Min" % main.store.weekly_goal_min], ["Körpergröße"], ["Stufe"], ["Training"], ["Grafik"]]
-	for i in rows.size():
-		var y: float = ROWS[i]
-		var name_l := _text(_settings_panel, rows[i][0], 60, Fx.TEXT, Vector3(-1.38, y, 0), 0.0018)
-		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if rows[i].size() == 1:
-			continue
-		_bar(_settings_panel, Vector2(1.1, 0.06), Color("2a2440"), Vector3(0.3, y, 0))
-		var f := clampf(rows[i][1], 0.005, 1.0)
-		_bar(_settings_panel, Vector2(1.1 * f, 0.06), Fx.LEFT if i < 2 else Fx.RIGHT, Vector3(0.3 - 0.55 * (1.0 - f), y, 0.004))
-		_text(_settings_panel, rows[i][2], 54, Fx.TEXT, Vector3(1.29, y, 0), 0.0018)
-	height_slider.value = main.player_height
-	_text(_settings_panel, "%.2f m" % main.player_height, 54, Fx.TEXT, Vector3(1.29, ROWS[3], 0), 0.0018)
-	_text(_settings_panel, "Auf ein Feld zeigen und den Abzug drücken, Regler dabei ziehen", 46, Fx.MUTED, Vector3(0, -0.97, 0), 0.0018)
-	for l: int in _level_chips:
-		_level_chips[l].selected = l == set.level
-	_adaptive_chip.selected = set.adaptive
-	_adaptive_chip.set_text("Passt sich an: %s" % ("An" if set.adaptive else "Aus"))
-	_foveation_chip.selected = set.foveation > 0
-	_foveation_chip.set_text("Foveated: %s" % Settings.FOVEATION_NAMES[set.foveation])
-	_resolution_chip.selected = set.resolution > 0
-	_resolution_chip.set_text("Pixel: %s" % ("%d %%" % roundi(100.0 * set.resolution / Settings.DISPLAY) if set.resolution > 0 else "Standard"))
-	_smoothing_chip.selected = set.smoothing > 2
-	_smoothing_chip.set_text("Kantenglättung: %d×" % set.smoothing)
-	_refresh_chip.selected = set.refresh > 72
-	_refresh_chip.set_text("%d Hz" % set.refresh)
-	_poses_chip.selected = set.poses
-	_poses_chip.set_text("Posen: %s" % ("An" if set.poses else "Aus"))
+	for u: Callable in _updaters:
+		u.call()
 
 
 # ---------------------------------------------------------------- looks

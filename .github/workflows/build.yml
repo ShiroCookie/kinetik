@@ -49,6 +49,8 @@ jobs:
           grep -q '^TEST menus ok=true' run.log
           grep -q '^TEST pointer ok=true' run.log
           grep -q '^TEST slider ok=true' run.log
+          grep -q '^TEST download ok=true' run.log
+          grep -q '^TEST without ok=true' run.log
           grep -q '"poses":[1-9]' run.log
           # The autopilot takes every pose.
           test "$(grep '^RESULT' run.log | sed 's/^RESULT //' | jq -s 'all(.[]; .poses == .poses_ok)')" = true
