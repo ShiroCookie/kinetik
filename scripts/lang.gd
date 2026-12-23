@@ -98,6 +98,7 @@ const EN := {
 	"Gerade stehen und geradeaus schauen …": "Stand straight and look ahead …",
 	"Treiber": "Driver",
 	"Testen": "Test",
+	"Grafik geändert: Treiber am besten neu testen": "Graphics changed: please test the driver again",
 	"Die GPU-Zeit lässt sich hier nicht messen": "The GPU time cannot be measured here",
 	"Kacheln an": "tiles on",
 	"normal ist besser": "normal is better",

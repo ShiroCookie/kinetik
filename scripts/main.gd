@@ -858,7 +858,7 @@ func _process(delta: float) -> void:
 			_gaze_select(delta)
 		if menus.page == "main":
 			_update_diagnostics()
-	if game == null or game.paused:
+	if (game == null and not driver.testing()) or (game and game.paused):
 		for b in menus.buttons.duplicate():
 			b.tick(delta)
 			if not desktop:

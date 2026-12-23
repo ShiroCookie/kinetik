@@ -28,8 +28,11 @@ void vertex() {
 
 void fragment() {
 	float ax = abs(world_pos.x) / half_width;
-	float on_lane = clamp((1.0 - ax) / max(fwidth(world_pos.x) / half_width, 0.00001) + 0.5, 0.0, 1.0);
-	float edge = fall(abs(1.0 - ax) * 42.0) * 1.5 + fall(abs(1.0 - ax) * 9.0) * 0.18;
+	float px = max(fwidth(world_pos.x) / half_width, 0.00001);
+	float on_lane = clamp((1.0 - ax) / px + 0.5, 0.0, 1.0);
+	// Never thinner than a pixel, but fainter.
+	float sharp = min(42.0, 1.6 / px);
+	float edge = fall(abs(1.0 - ax) * sharp) * 1.5 * sharp / 42.0 + fall(abs(1.0 - ax) * 9.0) * 0.18;
 	float k = (hit_z - world_pos.z) / beat_length + beats;
 	float d = abs(fract(k + 0.5) - 0.5) * beat_length;
 	float bar = fall(d * 9.0) * bars * on_lane;

@@ -46,11 +46,22 @@ static func trail_mat() -> StandardMaterial3D:
 static var _halo_quads := {}
 
 
+## Just big enough for a round light. A square would draw a fifth more for nothing.
+static func _octagon(size: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var corner := func(i: int) -> Vector2: return Vector2.from_angle(TAU * (i + 0.5) / 8.0) * 0.5 / cos(PI / 8.0)
+	for i in range(1, 7):
+		for p: Vector2 in [corner.call(0), corner.call(i + 1), corner.call(i)]:
+			st.set_uv(Vector2(0.5 + p.x, 0.5 - p.y))
+			st.add_vertex(Vector3(p.x, p.y, 0) * size)
+	return st.commit()
+
+
 ## Soft light sprite that always faces the camera.
 static func halo(color: Color, size: float, strength := 0.5) -> MeshInstance3D:
 	if not _halo_quads.has(size):
-		_halo_quads[size] = QuadMesh.new()
-		_halo_quads[size].size = Vector2(size, size)
+		_halo_quads[size] = _octagon(size)
 	var m := ShaderMaterial.new()
 	m.shader = _halo_shader
 	m.set_shader_parameter("color", color)
@@ -194,6 +205,14 @@ static func shatter(parent: Node, pos: Vector3, color: Color, dir: Vector3, powe
 	ft.tween_callback(flash.queue_free)
 
 
+## Fades a text without building it anew, which changing modulate would do in
+## every frame. The text must not change afterwards.
+static func fade(l: Label3D, alpha: float) -> void:
+	var base := l.get_base()
+	for i in RenderingServer.mesh_get_surface_count(base):
+		RenderingServer.material_set_param(RenderingServer.mesh_surface_get_material(base, i), "albedo", Color(1, 1, 1, alpha))
+
+
 ## Floating text that rises and fades, e.g. "PERFEKT".
 static func popup(parent: Node, pos: Vector3, text: String, color: Color, size := 72) -> void:
 	var l := label(text, size, color, 0.0011)
@@ -204,8 +223,7 @@ static func popup(parent: Node, pos: Vector3, text: String, color: Color, size :
 	var tw := l.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(l, "position:y", l.position.y + 0.25, 0.6)
-	tw.tween_property(l, "modulate:a", 0.0, 0.6).set_delay(0.15)
-	tw.tween_property(l, "outline_modulate:a", 0.0, 0.6).set_delay(0.15)
+	tw.tween_method(func(a: float): fade(l, a), 1.0, 0.0, 0.6).set_delay(0.15)
 	tw.chain().tween_callback(l.queue_free)
 
 

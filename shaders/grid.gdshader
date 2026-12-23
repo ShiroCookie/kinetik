@@ -11,9 +11,12 @@ uniform float line_width = 0.012;
 uniform float pulse = 0.0;
 
 varying vec3 world_pos;
+varying vec3 from_eye;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Each eye sees its own reflection, so it lies as far away as the sun.
+	from_eye = world_pos - (CAMERA_POSITION_WORLD + mat3(INV_VIEW_MATRIX) * EYE_OFFSET);
 }
 
 void fragment() {
@@ -32,7 +35,7 @@ void fragment() {
 		ring = exp(-abs(length(world_pos.xz) - (1.0 - pulse) * 14.0) * 1.2) * pulse;
 	}
 
-	vec3 v = world_pos - CAMERA_POSITION_WORLD;
+	vec3 v = from_eye;
 	float streak = 0.0;
 	// Only the strip ahead, further out it is invisible anyway.
 	if (v.z < 0.0 && abs(v.x) < -v.z * 0.5) {

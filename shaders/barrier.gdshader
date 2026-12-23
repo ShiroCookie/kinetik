@@ -1,11 +1,12 @@
 // Energy barrier: translucent, diagonal stripes that scroll, bright edges.
 shader_type spatial;
-render_mode unshaded, cull_disabled, blend_add, depth_draw_never, fog_disabled;
+render_mode unshaded, blend_add, depth_draw_never, fog_disabled;
 
 uniform vec4 color : source_color = vec4(0.98, 0.8, 0.08, 1.0);
 uniform float density = 9.0;
 uniform float speed = 1.5;
-uniform float strength = 0.55;
+// One side only: this wave fills the whole view.
+uniform float strength = 1.1;
 // Half the box size, so edges can glow (BoxMesh UVs are an atlas).
 uniform vec3 half_size = vec3(1.5, 0.08, 0.12);
 

@@ -260,11 +260,8 @@ func _build_sky() -> void:
 	add_child(Fx.mesh(dome.commit(), _sky))
 
 	# Stars: one multimesh, one draw call.
-	var star := SphereMesh.new()
-	star.radius = 0.1
-	star.height = 0.2
-	star.radial_segments = 4
-	star.rings = 2
+	var star := QuadMesh.new()
+	star.size = Vector2.ONE
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = star
@@ -278,12 +275,12 @@ func _build_sky() -> void:
 		if dir.dot(Vector3(0, 0.17, -0.985)) > 0.95:
 			continue
 		var s := 0.35 + 1.1 * pow(rng.randf(), 4.0)
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * s), dir * 100.0))
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * s * 0.2), dir * 100.0))
 		i += 1
 	var stars := MultiMeshInstance3D.new()
 	stars.multimesh = mm
-	var mat := Fx.flat_mat(Color("dbe4ff"))
-	mat.disable_fog = true
+	var mat := _shader("res://shaders/star.gdshader")
+	mat.set_shader_parameter("color", Color("dbe4ff"))
 	stars.material_override = mat
 	stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(stars)
@@ -365,9 +362,8 @@ func _build_space() -> Node3D:
 	ball.rings = 24
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(1, 1)
-	for part: Array in [[ball, 26.0, false], [plane, 64.0, true]]:
-		var m := _shader("res://shaders/planet.gdshader")
-		m.set_shader_parameter("ring", part[2])
+	for part: Array in [[ball, 26.0, "planet"], [plane, 64.0, "planet_ring"]]:
+		var m := _shader("res://shaders/%s.gdshader" % part[2])
 		_planet.append(m)
 		var mi := Fx.mesh(part[0], m, Vector3(-52, 34, -66))
 		mi.scale = Vector3.ONE * float(part[1])

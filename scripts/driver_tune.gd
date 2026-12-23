@@ -24,6 +24,7 @@ var main: Node
 var message := ""
 var _time := -1.0
 var _samples: Array[float] = []
+var _label: Label3D
 var _alive := 0.0
 ## The picture really reached the headset.
 var _seen := false
@@ -142,11 +143,16 @@ func _process(delta: float) -> void:
 	if not main.desktop and not main._xr_focused:
 		return
 	_time += delta
+	main.menus.visible = false
+	_show(true)
 	message = tr("Test läuft, bitte ruhig geradeaus schauen … %d s") % ceili(SETTLE + MEASURE - _time)
+	_label.text = message
 	if _time > SETTLE:
 		_samples.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
 	if _time > SETTLE + MEASURE:
 		_time = -1.0
+		main.menus.visible = true
+		_show(false)
 		_samples.sort()
 		_done(_samples[_samples.size() / 2])
 
@@ -172,17 +178,36 @@ func _done(ms: float) -> void:
 	s.tiles_test = 0.0
 	s.tiles = ms < normal * BETTER
 	s.tiles_sure = s.tiles  # it just ran for the whole test
-	s.tiles_result = [normal, ms]
+	s.tiles_result = [normal, ms, _graphics()]
 	s.save()
 	message = ""
 	if not s.tiles:
 		restart(false)
 
 
+## The answer may be another one with other settings.
+func _graphics() -> String:
+	var s: Settings = main.settings
+	return "%d %d %d" % [s.resolution, s.smoothing, s.foveation]
+
+
+## The menu is hidden while measuring, a song does not show it either.
+func _show(on: bool) -> void:
+	if on and _label == null:
+		_label = Fx.label("", 60, Fx.TEXT, 0.0024)
+		_label.position = Vector3(0, main.player_height, -3.0)
+		main.add_child(_label)
+	elif not on and _label:
+		_label.queue_free()
+		_label = null
+
+
 func result() -> String:
 	var r: Array = main.settings.tiles_result
-	if message != "" or r.size() != 2:
+	if message != "" or r.size() < 2:
 		return message
+	if r.size() > 2 and r[2] != _graphics():
+		return tr("Grafik geändert: Treiber am besten neu testen")
 	return tr("Test: normal %.1f ms, Kacheln %.1f ms · %s") % [r[0], r[1], tr("Kacheln an") if main.settings.tiles else tr("normal ist besser")]
 
 

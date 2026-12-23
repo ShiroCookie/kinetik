@@ -139,6 +139,9 @@ func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info
 	big = Fx.label("", 160, Fx.TEXT, 0.003)
 	big.position = Vector3(0, h * 0.95, -3.0)
 	add_child(big)
+	var first := FirstLook.new()
+	add_child(first)
+	first.setup(mode, h)
 	if mode in ["warmup", "cooldown"]:
 		calm = Calm.new()
 		add_child(calm)

@@ -96,7 +96,14 @@ static func make_wall(p: Dictionary, body_scale: float) -> MeshInstance3D:
 	quad.center_offset.y = quad.size.y / 2.0
 	var m := ShaderMaterial.new()
 	m.shader = _shader
-	m.set_shader_parameter("joints", joints(p))
+	var points := joints(p)
+	m.set_shader_parameter("joints", points)
+	var box := Rect2(points[0], Vector2.ZERO)
+	for at in points:
+		box = box.expand(at)
+	box = box.grow(0.48)
+	var mid := box.get_center()
+	m.set_shader_parameter("bounds", Vector4(mid.x, mid.y, box.size.x / 2.0, box.size.y / 2.0))
 	m.set_shader_parameter("body_scale", body_scale)
 	m.set_shader_parameter("half_size", quad.size / 2.0)
 	m.set_shader_parameter("color", DANGER)

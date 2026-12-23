@@ -10,6 +10,8 @@ uniform vec2 joints[11];
 uniform float body_scale = 1.0;
 uniform vec2 half_size = vec2(1.6, 1.3);
 uniform float fade = 1.0;
+// Box around the figure plus the reach of its glow: xy = middle, zw = half size.
+uniform vec4 bounds = vec4(0.0, 1.0, 9.0, 9.0);
 
 varying vec2 pos;
 
@@ -47,17 +49,25 @@ float figure(vec2 q) {
 }
 
 void fragment() {
-	float d = figure(pos / body_scale);
+	vec2 q = pos / body_scale;
+	vec2 fw = fwidth(pos);
+	float px = max(fw.x, fw.y);
+	float d = 1.0;
+	// The figure is expensive, most of the wall is far away from it.
+	vec2 out_of = abs(q - bounds.xy) - bounds.zw;
+	if (max(out_of.x, out_of.y) < 0.0) {
+		d = figure(q);
+	}
 	// Honeycomb.
 	vec2 g = pos * 6.0;
 	vec2 r = vec2(1.0, 1.732);
 	vec2 a = mod(g, r) - r * 0.5;
 	vec2 b = mod(g - r * 0.5, r) - r * 0.5;
 	vec2 h = abs(dot(a, a) < dot(b, b) ? a : b);
-	float comb = smoothstep(0.43, 0.49, max(h.x, dot(h, vec2(0.5, 0.866))));
+	float comb = smoothstep(0.43 - px * 3.0, 0.49 + px * 3.0, max(h.x, dot(h, vec2(0.5, 0.866))));
 	vec2 border = half_size - abs(pos - vec2(0.0, half_size.y));
 	float edge = 1.0 - smoothstep(0.01, 0.035, min(border.x, border.y));
-	float line = 1.0 - smoothstep(0.014, 0.026, abs(d - 0.012));
+	float line = 1.0 - smoothstep(0.014, 0.026 + px, abs(d - 0.012));
 	float halo = exp(-max(d, 0.0) * 16.0);
 	vec3 c = mix(color.rgb * (0.42 + 0.65 * comb + edge), safe.rgb, clamp(line + halo * 0.55, 0.0, 1.0));
 	float alpha = max(0.40 + 0.35 * comb + edge, max(line, halo * 0.5));
