@@ -146,7 +146,7 @@ func _process(delta: float) -> void:
 
 func _apply_beat(p: float, beats: float, bars: float) -> void:
 	p = maxf(p, _cheer)
-	for m: ShaderMaterial in [_sky, _floor, _lane, _terrain, _city, _rocks]:
+	for m: ShaderMaterial in [_sky, _floor, _lane, {"berge": _terrain, "stadt": _city, "all": _rocks}[_shown]]:
 		m.set_shader_parameter("pulse", p)
 	_lane.set_shader_parameter("beats", fposmod(beats, 64.0))
 	_lane.set_shader_parameter("bars", bars)
@@ -243,6 +243,8 @@ func _build_sky() -> void:
 	dome.radial_segments = 32
 	dome.rings = 16
 	_sky = _shader("res://shaders/sky_dome.gdshader")
+	# Floor and sky are drawn last: no work for pixels that something hides.
+	_sky.render_priority = 100
 	add_child(Fx.mesh(dome, _sky))
 
 	# Stars: one multimesh, one draw call.
@@ -280,6 +282,7 @@ func _build_ground() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(240, 240)
 	_floor = _shader("res://shaders/grid.gdshader")
+	_floor.render_priority = 90
 	add_child(Fx.mesh(plane, _floor))
 
 	var lane := PlaneMesh.new()

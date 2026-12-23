@@ -43,6 +43,7 @@ var _tab_chips := {}
 ## Bring the buttons of the settings in line with the values.
 var _updaters: Array[Callable] = []
 var _note: Label3D
+var _note_until := 0
 var _plan_button: PunchButton
 var _length_buttons: Array[PunchButton] = []
 var height_slider: PanelSlider
@@ -367,7 +368,7 @@ func _refresh_free() -> void:
 
 ## Rows of the settings board from top to bottom.
 const ROWS := [0.55, 0.32, 0.09, -0.14, -0.37]
-const TABS := ["Körper", "Training", "Ton", "Grafik"]
+const TABS := ["Körper", "Training", "Ton", "Grafik", "Akku"]
 const TIP := "Auf ein Feld zeigen und den Abzug drücken, Regler dabei ziehen"
 
 
@@ -379,7 +380,7 @@ func _build_settings() -> void:
 	_tab_nodes.clear()
 	for i in TABS.size():
 		var id: String = TABS[i]
-		_tab_chips[id] = _chip(board, id, Vector2(0.64, 0.18), Fx.GOOD, Vector2(-1.02 + i * 0.68, 0.88), func(): show_tab(id))
+		_tab_chips[id] = _chip(board, id, Vector2(0.53, 0.18), Fx.GOOD, Vector2(-1.14 + i * 0.57, 0.88), func(): show_tab(id))
 		_tab_nodes[id] = Node3D.new()
 		board.add_child(_tab_nodes[id])
 
@@ -419,7 +420,7 @@ func _build_settings() -> void:
 		rebuild.call_deferred())
 
 	t = _tab_nodes["Grafik"]
-	_choices(t, 0, "Pixel", Settings.RESOLUTIONS.map(func(r): return ["Standard" if r == 0 else "%d %%" % roundi(100.0 * r / Settings.DISPLAY), r]),
+	_choices(t, 0, "Pixel", Settings.RESOLUTIONS.map(func(r): return ["Auto" if r == 0 else "%d %%" % roundi(100.0 * r / Settings.DISPLAY), r]),
 		func(): return set.resolution, func(v):
 			set.resolution = v
 			main.apply_resolution())
@@ -437,6 +438,14 @@ func _build_settings() -> void:
 		set.world = v
 		main.arena.world = v)
 
+	t = _tab_nodes["Akku"]
+	_choices(t, 0, "Grafik", Settings.PRESETS.keys().map(func(id): return [id, id]), set.preset, func(v):
+		set.use_preset(v)
+		main.apply_graphics())
+	_text(t, "Schön: glatte Kanten und 90 Hz, braucht am meisten Strom.\nAusgewogen: genauso scharf, etwas gröbere Kanten, 72 Hz.\nSparsam: weniger Pixel, die SteamVR hochrechnet, und\nam Rand des Blickfelds gröber.",
+		46, Fx.TEXT, Vector3(0, 0.12, 0), 0.0018)
+	_text(t, "Alles einzeln: siehe Grafik. Den Verbrauch in Watt zeigt\ndie Leistungsanzeige von SteamVR.", 46, Fx.MUTED, Vector3(0, -0.34, 0), 0.0018)
+
 	_note = _text(board, "", 46, Fx.TEXT, Vector3(0, -0.66, 0), 0.0018)
 	_text(board, TIP, 46, Fx.MUTED, Vector3(0, -0.95, 0), 0.0018)
 	_button(p, "Größe\nmessen", VIOLET, -28, LOW, func():
@@ -449,15 +458,21 @@ func _build_settings() -> void:
 
 func show_tab(id: String) -> void:
 	tab = id
+	_note_until = 0
 	for key: String in _tab_nodes:
 		_tab_nodes[key].visible = key == id
 		_tab_chips[key].selected = key == id
 	_refresh_settings()
 
 
-## The line below the rows: a message, or what the graphics chip is doing.
+## The line below the rows: a message, or what the graphics chip is doing. The
+## numbers change twice a second, so they can be read.
 func settings_note(text: String) -> void:
-	_note.text = main.graphics_info() if text == "" and tab == "Grafik" else text
+	if text != "" or not tab in ["Grafik", "Akku"]:
+		_note.text = text
+	elif Time.get_ticks_msec() >= _note_until:
+		_note_until = Time.get_ticks_msec() + 500
+		_note.text = main.graphics_info()
 
 
 func _row_name(parent: Node3D, row: int, text: String) -> void:
@@ -519,6 +534,7 @@ func _plus_minus(board: Node3D, x0: float, x1: float, y: float, change: Callable
 
 func _change(what: Callable) -> void:
 	what.call()
+	main.apply_power()
 	main.settings.save()
 	main.settings.apply_audio()
 	_refresh_settings()

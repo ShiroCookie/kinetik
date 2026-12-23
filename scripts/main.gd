@@ -171,6 +171,8 @@ func _setup_xr() -> void:
 	xr_interface.session_visible.connect(func(): _xr_focused = false)
 	xr_interface.session_visible.connect(_pause)
 	xr_interface.session_stopping.connect(_pause)
+	xr_interface.session_stopping.connect(_cap_framerate)
+	_cap_framerate()
 	apply_foveation()
 	print("Kinetik: OpenXR aktiv")
 
@@ -200,9 +202,40 @@ func graphics_info() -> String:
 	return info + (tr("Foveated folgt dem Blick") if xr_interface.is_eye_gaze_interaction_supported() else tr("Foveated mit fester Mitte"))
 
 
+## The headset sets the pace of the frames, but only while its session runs.
+## Without this cap the game would run as fast as it can until then. Not a lambda:
+## the signal also comes while the game quits, a lambda crashes there.
+func _cap_framerate() -> void:
+	Engine.max_fps = int(MIN_REFRESH)
+
+
 func _on_xr_session_begun() -> void:
+	Engine.max_fps = 0
+	_power_saving = false  # a new session starts with the normal levels
 	apply_resolution()
 	apply_refresh()
+	apply_power()
+
+
+## After choosing a preset.
+func apply_graphics() -> void:
+	apply_resolution()
+	apply_smoothing()
+	apply_foveation()
+	apply_refresh()
+
+
+## The saving preset also asks for lower clock rates. Runtimes that don't know
+## XR_EXT_performance_settings ignore it.
+func apply_power() -> void:
+	var saving := settings.preset() == "Sparsam"
+	if desktop or autotest or saving == _power_saving:
+		return
+	_power_saving = saving
+	if xr_interface.has_method("set_gpu_level") and xr_interface.has_method("set_cpu_level"):
+		var level := OpenXRInterface.PERF_SETTINGS_LEVEL_SUSTAINED_LOW if saving else OpenXRInterface.PERF_SETTINGS_LEVEL_SUSTAINED_HIGH
+		xr_interface.set_gpu_level(level)
+		xr_interface.set_cpu_level(level)
 
 
 ## Pixels per eye. The size changes at once, no restart needed.
@@ -681,8 +714,9 @@ func _test_menus() -> void:
 		for id: String in Coach.LINES + range(MapGen.COMBOS.size()).map(func(i): return "combo_%d" % i):
 			spoken = spoken and ResourceLoader.exists(Coach.PATH % [l, id])
 	print("TEST voice ok=", spoken)
+	_test_presets()
 	_test_english()
-	for page: String in ["look", "Körper", "Training", "Ton", "Grafik", "free", "main"]:
+	for page: String in ["look", "Körper", "Training", "Ton", "Grafik", "Akku", "free", "main"]:
 		if page in Menus.TABS:
 			open_page("settings")
 			menus.show_tab(page)
@@ -702,6 +736,29 @@ func _test_menus() -> void:
 	apply_look()
 	Lang.setup(settings.language)
 	menus.rebuild()
+
+
+## Autotest: presets, and graphics settings of older versions.
+func _test_presets() -> void:
+	var s := Settings.new()
+	s.path = "user://kinetik_preset_test.json"
+	var fine := s.smoothing == 2
+	for id: String in Settings.PRESETS:
+		s.use_preset(id)
+		s.save()
+		var again := Settings.new()
+		again.load_file(s.path)
+		fine = fine and again.preset() == id
+	s.foveation = 3
+	fine = fine and s.preset() == ""
+	# 4 was the default once: back to 2, everything else stays.
+	var f := FileAccess.open(s.path, FileAccess.WRITE)
+	f.store_string('{"smoothing": 4, "resolution": 2592, "foveation": 1, "refresh": 90}')
+	f.close()
+	s.load_file(s.path)
+	fine = fine and s.smoothing == 2 and s.resolution == 2592 and s.foveation == 1 and s.refresh == 90
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(s.path))
+	print("TEST presets ok=", fine)
 
 
 ## Autotest: nothing on the menu pages may stay German.
@@ -775,6 +832,7 @@ func _process(delta: float) -> void:
 var _slow_time := 0.0
 ## SteamVR got the wish for another refresh rate, see Settings.write_steamvr_wish().
 var _wish_saved := true
+var _power_saving := false
 ## False while the headset is off or a system menu is open.
 var _xr_focused := false
 
@@ -1004,6 +1062,7 @@ func _shots() -> void:
 		["kombis", "neon_puls", "kombi", 26.0],
 		["einstellungen_koerper", "page", "settings", 0.0, "Körper"],
 		["einstellungen_grafik", "page", "settings", 0.0, "Grafik"],
+		["einstellungen_akku", "page", "settings", 0.0, "Akku"],
 		["deckung", "neon_puls", "rhythmus", -2.0],
 		["aussehen", "page", "look", 0.0],
 		["posen", "tiefgang", "posen", -3.0],

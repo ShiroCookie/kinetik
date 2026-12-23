@@ -119,14 +119,28 @@ Controller anpassen.
 
 ### Schärfer oder flüssiger auf der Steam Frame
 SteamVR rechnet Spiele auf der Frame standardmäßig mit 1728×1728 Pixeln je Auge und
-72 Hz. In den Einstellungen unter **Grafik** gibt es unabhängige Schalter:
+72 Hz. In den Einstellungen unter **Akku** gibt es drei fertige Mischungen:
+
+| Auswahl | Pixel | Kanten | Foveated | Bildrate |
+|---|---|---|---|---|
+| Schön | 100 % | 4× | aus | 90 Hz |
+| Ausgewogen | 100 % | 2× | aus | 72 Hz |
+| Sparsam | 80 % | 2× | mittel | 72 Hz |
+
+Auf dem PC lassen „Schön“ und „Ausgewogen“ die Auflösung bei SteamVR. „Sparsam“ bittet
+das Headset zusätzlich um niedrigere Taktraten, falls es das unterstützt. Den Verbrauch in
+Watt zeigt SteamVR an: im Schnellzugriff unter **Leistung** → VR-Einstellungen →
+**Show Perf Overlay In VR**.
+
+Unter **Grafik** gibt es die Schalter einzeln:
 
 | Schalter | Wirkung | Rechenaufwand |
 |---|---|---|
 | Foveated | rechnet abseits der Blickrichtung gröber | sinkt |
+| Pixel: 80 % | 1728×1728, wie der Standard von SteamVR. SteamVR rechnet das Bild auf die Displays hoch | – |
 | Pixel: 100 % | 2160×2160, volle Auflösung der Displays, sofort aktiv | etwa 1,6-fach |
 | Pixel: 120 % / 140 % | Supersampling: mehr Pixel als die Displays haben, glättet das ganze Bild | etwa 2,3-fach / 3,1-fach |
-| Kantenglättung: 4× | glattere Kanten an Modellen (MSAA), 2× spart etwas | gering |
+| Kanten: 4× | glattere Kanten an Modellen (MSAA), voreingestellt ist 2× | auf der Frame gemessen: 5,5 bis 5,9 ms statt 3 bis 4 ms |
 | 90 Hz | flüssiger, auf der Frame erst nach einem Neustart von SteamVR | etwa 1,25-fach |
 
 Darunter steht die GPU-Zeit je Bild. Sie sollte deutlich unter dem Wert dahinter
