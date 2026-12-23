@@ -40,6 +40,7 @@ func _panel(side: float, h: float, color: Color) -> Node3D:
 
 func _text(parent: Node3D, text: String, size: int, color: Color, pos: Vector3) -> Label3D:
 	var l := Fx.label(text, size, color, 0.0016)
+	l.outline_size = 0  # on a dark panel, saves drawing it twice
 	l.position = pos + Vector3(0, 0, 0.02)
 	parent.add_child(l)
 	return l

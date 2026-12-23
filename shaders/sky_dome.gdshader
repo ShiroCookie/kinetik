@@ -2,7 +2,7 @@
 // a soft aurora. A mesh instead of a Godot sky, so no reflection map has to be
 // rebuilt every frame.
 shader_type spatial;
-render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
+render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
 
 uniform vec4 top_color : source_color;
 uniform vec4 horizon_color : source_color;

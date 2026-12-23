@@ -67,9 +67,31 @@ static func finish(id: String, team := Color.WHITE, group := "") -> ShaderMateri
 	return _materials[key]
 
 
+## Every model stays loaded. Otherwise it is thrown away with the last orb and
+## read again for the next one, which takes 9 ms: a visible hitch.
+static var _models := {}
+
+
+static func _model(id: String) -> Mesh:
+	if not _models.has(id):
+		_models[id] = load("res://models/%s.obj" % id)
+	return _models[id]
+
+
+## Loads what the chosen look needs before a song starts.
+static func warm_up() -> void:
+	for id: String in ["orb_" + orb, "glove_" + glove]:
+		_model(id)
+	# One of each, so that materials and shaders are ready as well.
+	for team: Color in [Fx.LEFT, Fx.RIGHT]:
+		model("orb_" + orb, team).free()
+		guide(team).free()
+		Fx.halo(team, 1.0).free()
+
+
 ## A model with its materials, see finish().
 static func model(id: String, team: Color, group := "") -> MeshInstance3D:
-	var mesh: Mesh = load("res://models/%s.obj" % id)
+	var mesh := _model(id)
 	var mi := Fx.mesh(mesh, null)
 	for i in mesh.get_surface_count():
 		mi.set_surface_override_material(i, finish(mesh.surface_get_name(i), team, group))
@@ -83,24 +105,30 @@ static func box(size: Vector3, id: String, pos: Vector3, team := Color.WHITE) ->
 	return Fx.mesh(b, finish(id, team), pos)
 
 
+static var _cone: CylinderMesh
+static var _ring: TorusMesh
+
+
 ## One piece of the trail that shows the way of the fist into an orb. It points
 ## to -Z, into the orb.
 static func guide(team: Color) -> MeshInstance3D:
 	if orb == "pad":
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.0
-		cone.bottom_radius = 0.034
-		cone.height = 0.055
-		cone.radial_segments = 14
-		cone.rings = 1
-		var mi := Fx.mesh(cone, finish("mark"))
+		if _cone == null:
+			_cone = CylinderMesh.new()
+			_cone.top_radius = 0.0
+			_cone.bottom_radius = 0.034
+			_cone.height = 0.055
+			_cone.radial_segments = 14
+			_cone.rings = 1
+		var mi := Fx.mesh(_cone, finish("mark"))
 		mi.rotation_degrees.x = -90
 		return mi
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.056
-	ring.outer_radius = 0.067
-	ring.rings = 24
-	ring.ring_segments = 6
-	var mi := Fx.mesh(ring, finish("glow", team))
+	if _ring == null:
+		_ring = TorusMesh.new()
+		_ring.inner_radius = 0.056
+		_ring.outer_radius = 0.067
+		_ring.rings = 24
+		_ring.ring_segments = 6
+	var mi := Fx.mesh(_ring, finish("glow", team))
 	mi.rotation_degrees.x = 90
 	return mi

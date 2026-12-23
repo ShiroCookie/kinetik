@@ -12,10 +12,11 @@ const MUTED := Color("94a3b8")
 
 static func glow_mat(color: Color, energy := 1.6, alpha := 1.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(color, alpha)
-	m.emission_enabled = true
-	m.emission = color
-	m.emission_energy_multiplier = energy
+	# Unshaded, like everything else: real lighting costs time and the arena has
+	# no lights. 0.18 is what the ambient light would add.
+	var c := color.srgb_to_linear() * (energy + 0.18)
+	m.albedo_color = Color(c.linear_to_srgb(), alpha)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if alpha < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -41,15 +42,20 @@ static func trail_mat() -> StandardMaterial3D:
 	return m
 
 
+## One quad per size. Flashes differ a little each time, so sizes are rounded.
+static var _halo_quads := {}
+
+
 ## Soft light sprite that always faces the camera.
 static func halo(color: Color, size: float, strength := 0.5) -> MeshInstance3D:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
+	if not _halo_quads.has(size):
+		_halo_quads[size] = QuadMesh.new()
+		_halo_quads[size].size = Vector2(size, size)
 	var m := ShaderMaterial.new()
 	m.shader = _halo_shader
 	m.set_shader_parameter("color", color)
 	m.set_shader_parameter("strength", strength)
-	return mesh(quad, m)
+	return mesh(_halo_quads[size], m)
 
 
 ## Dark glass panel as a background for text.
@@ -117,20 +123,37 @@ static func label(text: String, size := 64, color := TEXT, pixel := 0.002) -> La
 	return l
 
 
+static var _half: SphereMesh
+static var _shard: PrismMesh
+static var _shrink: Curve
+
+
+## Meshes for shatter(), made once. New ones for every hit would have to be
+## sent to the graphics chip in the middle of the song.
+static func _make_pieces() -> void:
+	_half = SphereMesh.new()
+	_half.is_hemisphere = true
+	_half.radius = 0.09
+	_half.height = 0.09
+	_half.radial_segments = 20
+	_half.rings = 8
+	_shard = PrismMesh.new()
+	_shard.size = Vector3(0.028, 0.04, 0.008)
+	_shrink = Curve.new()
+	_shrink.add_point(Vector2(0, 1))
+	_shrink.add_point(Vector2(1, 0))
+
+
 ## The orb breaks in two along the punch, with shards and a flash of light.
 static func shatter(parent: Node, pos: Vector3, color: Color, dir: Vector3, power: float) -> void:
+	if _half == null:
+		_make_pieces()
 	dir = dir.normalized() if dir.length() > 0.1 else Vector3.FORWARD
 	var side := dir.cross(Vector3.UP)
 	side = side.normalized() if side.length() > 0.1 else Vector3.RIGHT
 	var mat := orb_mat(color, 0.5, 2.4)
 	for s: float in [-1.0, 1.0]:
-		var half := SphereMesh.new()
-		half.is_hemisphere = true
-		half.radius = 0.09
-		half.height = 0.09
-		half.radial_segments = 20
-		half.rings = 8
-		var mi := mesh(half, mat)
+		var mi := mesh(_half, mat)
 		parent.add_child(mi)
 		mi.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, side * s)), pos + side * s * 0.02)
 		var tw := mi.create_tween().set_parallel(true)
@@ -141,9 +164,7 @@ static func shatter(parent: Node, pos: Vector3, color: Color, dir: Vector3, powe
 		tw.chain().tween_callback(mi.queue_free)
 
 	var p := CPUParticles3D.new()
-	var shard := PrismMesh.new()
-	shard.size = Vector3(0.028, 0.04, 0.008)
-	p.mesh = shard
+	p.mesh = _shard
 	p.material_override = glow_mat(color.lightened(0.15), 1.8)
 	p.amount = int(14 + 14 * power)
 	p.lifetime = 0.55
@@ -159,16 +180,13 @@ static func shatter(parent: Node, pos: Vector3, color: Color, dir: Vector3, powe
 	p.angle_max = 360.0
 	p.angular_velocity_max = 720.0
 	p.gravity = Vector3(0, -3, 0)
-	var shrink := Curve.new()
-	shrink.add_point(Vector2(0, 1))
-	shrink.add_point(Vector2(1, 0))
-	p.scale_amount_curve = shrink
+	p.scale_amount_curve = _shrink
 	parent.add_child(p)
 	p.global_position = pos
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 
-	var flash := halo(color.lightened(0.3), 0.5 + 0.25 * power, 1.0)
+	var flash := halo(color.lightened(0.3), snappedf(0.5 + 0.25 * power, 0.05), 1.0)
 	parent.add_child(flash)
 	flash.global_position = pos
 	var ft := flash.create_tween()

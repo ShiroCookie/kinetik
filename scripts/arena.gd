@@ -237,16 +237,27 @@ func _build_environment() -> void:
 
 
 func _build_sky() -> void:
-	var dome := SphereMesh.new()
-	dome.radius = 120.0
-	dome.height = 240.0
-	# Fine enough for the soft colours, and a row of vertices on the horizon.
-	dome.radial_segments = 128
-	dome.rings = 95
+	# Only the part above the floor. The rows are closer together near the
+	# horizon, where the colours change quickly (they are worked out per vertex).
+	var dome := SurfaceTool.new()
+	dome.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const AROUND := 96
+	const UP := 28
+	for row in UP + 1:
+		var angle := deg_to_rad(lerpf(-2.0, 90.0, pow(float(row) / UP, 1.4)))
+		for i in AROUND + 1:
+			var turn := TAU * i / AROUND
+			dome.add_vertex(Vector3(sin(turn) * cos(angle), sin(angle), cos(turn) * cos(angle)) * 120.0)
+	for row in UP:
+		for i in AROUND:
+			var a := row * (AROUND + 1) + i
+			var b := a + AROUND + 1
+			for k: int in [a, b, a + 1, a + 1, b, b + 1]:
+				dome.add_index(k)
 	_sky = _shader("res://shaders/sky_dome.gdshader")
 	# Floor and sky are drawn last: no work for pixels that something hides.
 	_sky.render_priority = 100
-	add_child(Fx.mesh(dome, _sky))
+	add_child(Fx.mesh(dome.commit(), _sky))
 
 	# Stars: one multimesh, one draw call.
 	var star := SphereMesh.new()
@@ -288,6 +299,7 @@ func _build_ground() -> void:
 
 	var lane := PlaneMesh.new()
 	lane.size = Vector2(2.0, 60)
+	lane.subdivide_depth = 40  # it fades per vertex
 	_lane = _shader("res://shaders/lane.gdshader")
 	add_child(Fx.mesh(lane, _lane, Vector3(0, 0.006, -30.9)))
 

@@ -21,6 +21,7 @@ func _ready() -> void:
 	_mat.set_shader_parameter("radius", minf(0.05, size.y * 0.4))
 	add_child(glass)
 	_label = Fx.label(text, 52, Fx.TEXT, 0.0016)
+	_label.outline_size = 0  # on a dark panel, saves drawing it twice
 	_label.position.z = 0.012
 	add_child(_label)
 	_refresh()

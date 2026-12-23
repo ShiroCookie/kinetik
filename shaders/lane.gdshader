@@ -12,18 +12,26 @@ uniform float bars = 0.0;        // 0 = off (menu)
 uniform float pulse = 0.0;
 
 varying vec3 world_pos;
+varying float far;
+
+// Falls off like exp(-x), but much cheaper.
+float fall(float x) {
+	float t = max(1.0 - x * 0.25, 0.0);
+	t *= t;
+	return t * t;
+}
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	far = exp(world_pos.z * 0.045) * smoothstep(-0.9, -2.2, world_pos.z);
 }
 
 void fragment() {
 	float ax = abs(world_pos.x) / half_width;
 	float on_lane = clamp((1.0 - ax) / max(fwidth(world_pos.x) / half_width, 0.00001) + 0.5, 0.0, 1.0);
-	float edge = exp(-abs(1.0 - ax) * 42.0) * 1.5 + exp(-abs(1.0 - ax) * 9.0) * 0.18;
+	float edge = fall(abs(1.0 - ax) * 42.0) * 1.5 + fall(abs(1.0 - ax) * 9.0) * 0.18;
 	float k = (hit_z - world_pos.z) / beat_length + beats;
 	float d = abs(fract(k + 0.5) - 0.5) * beat_length;
-	float bar = exp(-d * 9.0) * bars * on_lane;
-	float far = exp(world_pos.z * 0.045) * smoothstep(-0.9, -2.2, world_pos.z);
+	float bar = fall(d * 9.0) * bars * on_lane;
 	ALBEDO = color.rgb * (edge * (0.8 + pulse * 0.7) + bar * 0.35 + 0.03 * on_lane) * far;
 }

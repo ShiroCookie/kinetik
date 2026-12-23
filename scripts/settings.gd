@@ -153,6 +153,7 @@ func apply_look() -> void:
 	Skins.glove = glove
 	Skins.orb = orb
 	Skins.obstacle = obstacle
+	Skins.warm_up()
 
 
 func save() -> void:
