@@ -62,6 +62,8 @@ var coach: Coach
 ## The running session: one or more blocks (track + mode + intensity).
 var session := {}
 var _autotest_queue: Array = []
+## For each block with a finale: did it end as expected?
+var _finales: Array[bool] = []
 var shot_dir := ""
 ## --look=glove,orb,obstacle: other looks for the pictures, see Skins.
 var _shot_look: PackedStringArray = []
@@ -322,6 +324,7 @@ func _build_player() -> void:
 		for side in ["L", "R"]:
 			var h := Hand.new()
 			h.setup(side, null)
+			h.manual = autotest and not idle_test
 			origin.add_child(h)
 			hands[side] = h
 		_add_pointer("L")
@@ -591,6 +594,9 @@ func _start_block() -> void:
 		# Short breather between blocks.
 		if idx > 0:
 			lead = 8.0
+			# The quiet moment after the finale is a part of it.
+			if blocks[idx - 1]["mode"] not in ["warmup", "cooldown"]:
+				lead -= Finale.CALM
 	game = Game.new()
 	add_child(game)
 	arena.set_theme(b["mode"])
@@ -601,12 +607,20 @@ func _start_block() -> void:
 		if blocks.size() >= 4 and idx == blocks.size() / 2:
 			coach.say("half")
 		coach.say(b["mode"])
-	game.start(self, b["track"], b["mode"], intensity, info, lead, session["options"])
+	# The last block before the cool-down or the end gets the biggest finale.
+	var last: bool = idx + 1 >= blocks.size() or blocks[idx + 1]["mode"] == "cooldown"
+	game.start(self, b["track"], b["mode"], intensity, info, lead, session["options"].merged({"grand": last}))
 	game.finished.connect(_on_block_finished)
 
 
 func _on_block_finished(stats: Dictionary) -> void:
 	print("RESULT ", JSON.stringify(stats))
+	if autotest and game.finale and game.finale.active:
+		# The autopilot bursts it in time, without punches it bursts at the end.
+		var f := game.finale
+		var early: bool = f.burst_at >= 0.0 and f.burst_at < game.length and f.hits == f.need
+		var late: bool = f.burst_at >= game.length and f.hits == 0
+		_finales.append(late if idle_test else early)
 	var totals: Dictionary = session["totals"]
 	for key in stats:
 		if key == "title":
@@ -648,6 +662,7 @@ func _finish_session() -> void:
 		kind, session["blocks"].size(), t["seconds"] / 60.0, store.streak(), store.week_minutes(), store.sessions.size()])
 	if autotest and shot_dir == "":
 		if _autotest_queue.is_empty():
+			print("TEST finale ok=", _finales.size() > 5 and not false in _finales, " blocks=", _finales.size())
 			# Quits through the menu button: first press asks, second one closes.
 			menus.quit_pressed()
 			menus.quit_pressed()
@@ -1067,6 +1082,9 @@ func _shots() -> void:
 		["aussehen", "page", "look", 0.0],
 		["posen", "tiefgang", "posen", -3.0],
 		["hindernisse", "gallery", "obstacles", 0.0],
+		["finale_anflug", "neon_puls", "rhythmus", -6.6, "end"],
+		["finale", "neon_puls", "rhythmus", -3.0, "end"],
+		["finale_burst", "neon_puls", "rhythmus", 0.12, "burst"],
 	]
 	# --only=a,b renders just these pictures.
 	for a in OS.get_cmdline_user_args():
@@ -1140,9 +1158,15 @@ func _shots() -> void:
 		menu_music.stop()
 		arena.set_theme(step[2], true)
 		game.start(self, track, step[2], 3)
+		if step.size() > 4:
+			# Straight to the last bars: times count from the end or the burst.
+			game.events = []
+			game.song_time = game.length - 9.0
 		return
 	var when: float = step[3]
-	if when < 0.0:
+	if step.size() > 4:
+		when += game.length if step[4] == "end" or game.finale.burst_at < 0.0 else game.finale.burst_at
+	elif when < 0.0:
 		# Just before the first tilted barrier or shock wave reaches the player.
 		for e in game.events:
 			if e["type"] == {-1.0: "slant", -2.0: "guard", -3.0: "pose"}[when]:

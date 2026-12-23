@@ -20,6 +20,16 @@ const CASES := [
 	["jab", "other_hand", "not_clean", 100], ["hook", "other_hand", "not_clean", 100],
 ]
 
+## One fist at the big orb: [movement, middle and width of the swing seen from the
+## surface in metres, swings per second (from, to), hits per swing, one hit more is fine].
+const FINALE_CASES := [
+	["jabs", 0.0, 0.18, 1.5, 3.0, 1.0],
+	["short", -0.12, 0.11, 2.5, 3.5, 1.0],
+	["shake", 0.05, 0.045, 5.0, 8.0, 0.0],
+	["slow", 0.0, 0.15, 0.4, 0.9, 0.0],
+	["guard", 0.2, 0.05, 1.0, 3.0, 0.0],
+]
+
 var rng := RandomNumberGenerator.new()
 
 
@@ -40,6 +50,14 @@ func run() -> void:
 			var ok: bool = share >= c[3]
 			failed = failed or not ok
 			print("PUNCH %s %d Hz target=%-5s movement=%-10s want=%-9s %5.1f %%  %s" % ["ok  " if ok else "FAIL", hz, c[0], c[1], c[2], share, count])
+	for hz: float in [72.0, 90.0]:
+		for c: Array in FINALE_CASES:
+			var share := 0.0
+			for i in RUNS:
+				share += 100.0 / RUNS if _hammer(c, 1.0 / hz) else 0.0
+			var ok: bool = share >= 97.0
+			failed = failed or not ok
+			print("PUNCH %s %d Hz finale movement=%-6s %5.1f %%" % ["ok  " if ok else "FAIL", hz, c[0], share])
 	print("PUNCHTEST ", "FAILED" if failed else "OK")
 	quit(1 if failed else 0)
 
@@ -69,6 +87,29 @@ func _punch(kind: String, movement: String, side: String, dt: float) -> String:
 	target.free()
 	hand.free()
 	return result
+
+
+## Four seconds of swinging at the big orb. True if the right number of hits counts.
+func _hammer(c: Array, dt: float) -> bool:
+	var hand := Hand.new()
+	hand.setup("L", null)
+	hand.manual = true
+	root.add_child(hand)
+	var fist := Finale.Fist.new()
+	var orb := Vector3(0, CHEST, -0.8)
+	var way := Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.6, 0.3), 1.0).normalized()
+	var pace := rng.randf_range(c[3], c[4])
+	var hits := 0
+	var t := 0.0
+	while t < 4.0:
+		t += dt
+		hand.position = orb + way * (Finale.RADIUS + c[1] + c[2] * cos(t * TAU * pace)) + Vector3(rng.randfn(0, 0.0015), rng.randfn(0, 0.0015), rng.randfn(0, 0.0015))
+		hand.track(dt)
+		if fist.punch(hand.global_position, hand.velocity, orb, Finale.RADIUS):
+			hits += 1
+	hand.free()
+	var want: float = 4.0 * pace * c[5]
+	return hits >= int(want) and hits <= int(want) + 1
 
 
 ## Position of the fist, t = 0 when it reaches the aim.

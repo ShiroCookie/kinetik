@@ -30,6 +30,8 @@ var done := false
 var block_info := ""
 var paused := false
 var sounds: GameSounds
+## The big orb at the end, null in the warm-up and cool-down.
+var finale: Finale
 
 ## Seconds a target needs to arrive (shorter in the "Blitz" challenge).
 var approach := APPROACH
@@ -73,6 +75,8 @@ var stats := {
 	"poses_ok": 0,
 	"combos": 0,
 	"combos_ok": 0,
+	"finales_ok": 0,
+	"finale_hits": 0,
 	"top_speed": 0.0,
 	"kcal": 0.0,
 	"seconds": 0.0,
@@ -82,7 +86,7 @@ var stats := {
 ## track: an entry of music/tracks.json. info: a line shown before the start,
 ## e.g. "Block 2 / 6". lead_in: seconds of countdown before the music.
 ## options: "adaptive" (bool), "without" (see MapGen.generate()),
-## "modifier" (see MapGen.MODIFIERS), "seed".
+## "modifier" (see MapGen.MODIFIERS), "seed", "grand" (bool): a bigger finale.
 func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info := "", lead_in := LEAD_IN, options := {}) -> void:
 	main = p_main
 	mode = p_mode
@@ -98,6 +102,12 @@ func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info
 	var seed: int = options.get("seed", 42 if main.autotest else randi())
 	for i in range(maxi(1, level - 1), mini(4, level + 1) + 1) if adaptive else [level]:
 		_maps[i] = MapGen.generate(track, mode, i, seed, modifier, options.get("without", []))
+	if mode not in ["warmup", "cooldown"]:
+		finale = Finale.new()
+		add_child(finale)
+		finale.setup(self, track, options.get("grand", false))
+		for i: int in _maps:
+			_maps[i] = finale.trim(_maps[i])
 	events = _maps[level]
 	length = float(track["length"])
 	stats["title"] = "%s · %s" % [track["title"], tr(MapGen.MODE_NAMES[mode])]
@@ -150,6 +160,10 @@ func abort() -> void:
 func set_paused(p: bool) -> void:
 	paused = p
 	music.stream_paused = p
+	sounds.set_paused(p)
+	if finale:
+		# The orb is so close that it would cover the menu.
+		finale.visible = finale.active and not p
 	for n in targets:
 		n.process_mode = Node.PROCESS_MODE_DISABLED if p else Node.PROCESS_MODE_INHERIT
 
@@ -169,14 +183,19 @@ func _process(delta: float) -> void:
 	_update_obstacles()
 	_update_guards()
 	_update_poses()
-	_adapt()
+	if finale:
+		finale.update(delta)
+	if finale == null or not finale.active:
+		_adapt()
+	else:
+		combo_label.text = ""
 	_update_boost(delta)
 	_update_kcal(delta)
 	if not _told_end and length > 60.0 and not mode in ["warmup", "cooldown"] and song_time > length - 30.0:
 		_told_end = true
 		main.coach.say("sec30")
 	_update_hud()
-	if next_idx >= events.size() and targets.is_empty() and obstacles.is_empty() and guards.is_empty() and poses.is_empty() and song_time > length:
+	if next_idx >= events.size() and targets.is_empty() and obstacles.is_empty() and guards.is_empty() and poses.is_empty() and song_time > length + (Finale.CALM if finale else 0.0):
 		done = true
 		music.stop()
 		finished.emit(stats)
@@ -583,6 +602,8 @@ func _autoplay() -> void:
 	for hand: Hand in main.hands.values():
 		var rest := Vector3(-0.2 if hand.side == "L" else 0.2, h * 0.75, -0.25)
 		hand.position = rest
+		if finale and finale.autoplay(hand):
+			continue
 		for g in guards:
 			if absf(g.hit_time - song_time) < 0.1:
 				hand.global_position = Guard.fist_position(head.global_position, hand.side)
