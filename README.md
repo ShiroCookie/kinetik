@@ -25,10 +25,11 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 ## Stand: Prototyp
 
 - **Workout-Generator** für 10, 20 oder 30 Minuten, in den Einstellungen auch kürzer (ab 5) oder länger (bis 45). Er verbindet die Modi zu einem Training:
-  1. Aufwärmen
+  1. Aufwärmen aus kurzen Übungen, die von Mal zu Mal wechseln: Arme kreisen oder Flügel, Sterne greifen, lockere Schläge oder eine liegende Acht, Seitschritte, leichte Kniebeugen und eine erste langsame Kombi
   2. Blöcke mit Rhythmus, Ausweichen, Kombis, Mix und Posen, die Intensität steigt erst und sinkt dann wieder
-  3. Cool-down mit Streck-Zielen
+  3. Cool-down ohne Schläge: langsame Bögen, zwei Dehnungen zum Halten und tiefes Atmen mit einem Ring, der wächst und schrumpft
   4. Zwischen den Blöcken eine kurze Verschnaufpause
+- **Lichter zum Folgen:** Beim Aufwärmen und im Cool-down führt ein Licht jede Hand über eine Spur aus kleinen Perlen. Tempo und Genauigkeit sind egal, es reicht, ungefähr mitzugehen.
 - **Kombis:** Boxkombinationen wie „Jab · Cross · Haken“ werden angesagt und vier Takte lang geübt. Saubere Kombinationen geben Extrapunkte.
 - **Trainingsplan:** 12 Trainings über vier Wochen, im Wechsel Arme, Beine und alles. Sie werden länger und am Ende schwerer. Der Plan rückt nur weiter, wenn du das Training zu Ende machst.
 - **Ansagen:** Eine Stimme nennt Blöcke, Kombinationen und Meilensteine, auf Englisch oder Deutsch, abschaltbar.
@@ -206,6 +207,11 @@ godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotes
 `godot --headless --xr-mode off -s tools/punch_test.gd` simuliert Geraden, Haken,
 Aufwärtshaken und Bewegungen in der Deckung mit Tracking-Rauschen und prüft, ob die
 Treffererkennung richtig entscheidet.
+
+### Aufwärm- und Cool-down-Test
+`godot --headless --xr-mode off -s tools/calm_test.gd` erzeugt viele Aufwärm- und
+Cool-down-Blöcke und prüft, ob alles für kleine und große Menschen erreichbar,
+links und rechts ausgeglichen und nicht zu hektisch ist.
 
 ### VR-Test ohne Headset
 `tools/xr_smoke_test.sh` startet das Spiel gegen [Monado](https://monado.freedesktop.org)

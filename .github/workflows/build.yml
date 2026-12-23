@@ -61,6 +61,11 @@ jobs:
           godot --headless --xr-mode off -s tools/punch_test.gd | tee punch.log
           grep -q '^PUNCHTEST OK' punch.log
 
+      - name: Aufwärmen und Cool-down testen (viele Tage, kleine und große Spieler)
+        run: |
+          godot --headless --xr-mode off -s tools/calm_test.gd | tee calm.log
+          grep -q '^CALMTEST OK' calm.log
+
       - name: VR-Test mit simulierten Controllern (Monado)
         run: |
           sudo apt-get update -qq

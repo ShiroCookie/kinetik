@@ -994,7 +994,7 @@ func _shots() -> void:
 		["ausweichen", "tiefgang", "ausweichen", -1.0],
 		["ziele", "gallery", "", 0.0],
 		["mix", "hochspannung", "mix", 14.0],
-		["cooldown", "ausklang", "cooldown", 12.0],
+		["cooldown", "ausklang", "cooldown", 6.0, "SEITE DEHNEN"],
 		["ergebnis", "results", "", 0.0],
 		["songauswahl", "page", "free", 0.0],
 		["einstellungen", "page", "settings", 0.0, "Training"],
@@ -1008,6 +1008,17 @@ func _shots() -> void:
 		["aussehen", "page", "look", 0.0],
 		["posen", "tiefgang", "posen", -3.0],
 		["hindernisse", "gallery", "obstacles", 0.0],
+		# Seconds after the start of this exercise.
+		["aufwaermen_kreise", "morgenlicht", "warmup", 12.0, "ARME KREISEN"],
+		["aufwaermen_acht", "morgenlicht", "warmup", 2.0, "LIEGENDE ACHT"],
+		["aufwaermen_sterne", "morgenlicht", "warmup", 3.0, "STERNE GREIFEN"],
+		["aufwaermen_seite", "morgenlicht", "warmup", 1.8, "SEITSCHRITTE"],
+		["aufwaermen_tief", "morgenlicht", "warmup", 3.2, "TIEF UND HOCH"],
+		["aufwaermen_kombi", "morgenlicht", "warmup", 1.8, "ERSTE KOMBI"],
+		["cooldown_schulter", "ausklang", "cooldown", 4.0, "SCHULTER DEHNEN"],
+		["cooldown_brust", "ausklang", "cooldown", 2.0, "BRUST ÖFFNEN"],
+		["cooldown_atmen", "ausklang", "cooldown", 3.0, "TIEF ATMEN"],
+		["cooldown_schluss", "ausklang", "cooldown", 1.0, "GUT GEMACHT!"],
 	]
 	# --only=a,b renders just these pictures.
 	for a in OS.get_cmdline_user_args():
@@ -1080,7 +1091,17 @@ func _shots() -> void:
 		menus.show_page("")
 		menu_music.stop()
 		arena.set_theme(step[2], true)
-		game.start(self, track, step[2], 3)
+		var options := {}
+		if step.size() > 4:
+			# The first seed that has this exercise.
+			options["seed"] = range(200).filter(func(s): return CalmMap.start_of(CalmMap.generate(track, step[2], s), step[4]) >= 0.0)[0]
+		game.start(self, track, step[2], 3, "", Game.LEAD_IN, options)
+		if step.size() > 4:
+			# Go straight there.
+			var from := CalmMap.start_of(game.events, step[4])
+			game.song_time = maxf(game.song_time, from - 3.0)
+			while game.events[game.next_idx]["t"] < from - 0.001:
+				game.next_idx += 1
 		return
 	var when: float = step[3]
 	if when < 0.0:
@@ -1089,6 +1110,8 @@ func _shots() -> void:
 			if e["type"] == {-1.0: "slant", -2.0: "guard", -3.0: "pose"}[when]:
 				when = float(e["t"]) - 0.45
 				break
+	if step.size() > 4:
+		when += CalmMap.start_of(game.events, step[4])
 	if game.song_time >= when and not _shooting:
 		_save_shot(step[0])
 

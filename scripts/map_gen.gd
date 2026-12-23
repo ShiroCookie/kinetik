@@ -61,6 +61,8 @@ const POSE_EVERY := 4
 
 ## without: parts to leave out: "dodging", "squats", "guards", "poses".
 static func generate(track: Dictionary, mode: String, intensity: int, seed: int, modifier := "", without: Array = []) -> Array:
+	if mode in ["warmup", "cooldown"]:
+		return CalmMap.generate(track, mode, seed, without)
 	var rng := RandomNumberGenerator.new()
 	var beat := 60.0 / float(track["bpm"])
 	var bar_len := beat * 4.0
@@ -81,8 +83,6 @@ static func generate(track: Dictionary, mode: String, intensity: int, seed: int,
 				continue
 			var phrase_dodge := not "dodging" in without and (mode == "ausweichen" or (mode == "mix" and (bar / 4) % 2 == 1))
 			match mode:
-				"warmup", "cooldown":
-					_calm_bar(events, t0, beat, energy, mode, rng)
 				"kombi":
 					_combo_bar(events, t0, beat, energy, intensity, bar, seed)
 				"posen":
@@ -180,18 +180,6 @@ static func _pose_bar(events: Array, t0: float, beat: float, energy: int, intens
 
 static func _punch(t: float, hand: String, kind: String, y: float, x := 0.0) -> Dictionary:
 	return {"t": t, "type": "punch", "hand": hand, "kind": kind, "y": y, "x": x}
-
-
-static func _calm_bar(events: Array, t0: float, beat: float, energy: int, mode: String, rng: RandomNumberGenerator) -> void:
-	# Gentle jabs every two beats; cool-down reaches higher and wider to stretch.
-	var reach := 0.22 if mode == "cooldown" else 0.08
-	for q in [0, 2]:
-		var hand := "L" if q == 0 else "R"
-		var y := rng.randf_range(-0.05, reach)
-		var x := rng.randf_range(0.0, reach) * (-1.0 if hand == "L" else 1.0)
-		if energy == 0 and q == 2:
-			continue
-		events.append(_punch(t0 + q * beat, hand, "jab", y, x))
 
 
 static func _punch_bar(events: Array, t0: float, beat: float, energy: int, intensity: int, i: int, rng: RandomNumberGenerator) -> void:
