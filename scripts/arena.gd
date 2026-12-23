@@ -19,6 +19,21 @@ const THEMES := {
 	"cooldown": {"top": "0a0a1c", "horizon": "6a4468", "sun_top": "ffe9cf", "sun_bottom": "f08aa8", "grid": "f9a8d4", "accent": "c4b5fd"},
 }
 const THEME_SECONDS := 2.0
+## What stands beside the lane. "mix" changes with the mode.
+const WORLDS := {"mix": "Mix", "berge": "Berge", "stadt": "Stadt", "all": "Weltall"}
+const WORLD_OF_MODE := {"rhythmus": "stadt", "kombi": "stadt", "mix": "all", "posen": "all"}
+
+## The player's choice, see WORLDS.
+var world := "mix":
+	set(v):
+		world = v
+		_show_world(_mode)
+var _mode := "menu"
+var _shown := ""
+var _worlds := {}
+var _city: ShaderMaterial
+var _rocks: ShaderMaterial
+var _planet: Array[ShaderMaterial] = []
 const BANDS := 8
 const BAND_EDGES := [40.0, 90.0, 160.0, 300.0, 600.0, 1200.0, 2500.0, 5000.0, 12000.0]
 const ARCHES := 6
@@ -51,7 +66,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_sky()
 	_build_ground()
-	_build_mountains()
+	_build_worlds()
 	_build_arches()
 	_build_equalizer()
 	set_theme("menu", true)
@@ -59,6 +74,8 @@ func _ready() -> void:
 
 ## Smoothly changes the colours of the whole arena.
 func set_theme(id: String, instant := false) -> void:
+	_mode = id
+	_show_world(id)
 	var t: Dictionary = THEMES.get(id, THEMES["menu"])
 	_to = {}
 	for key in t:
@@ -129,7 +146,7 @@ func _process(delta: float) -> void:
 
 func _apply_beat(p: float, beats: float, bars: float) -> void:
 	p = maxf(p, _cheer)
-	for m: ShaderMaterial in [_sky, _floor, _lane, _terrain]:
+	for m: ShaderMaterial in [_sky, _floor, _lane, _terrain, _city, _rocks]:
 		m.set_shader_parameter("pulse", p)
 	_lane.set_shader_parameter("beats", fposmod(beats, 64.0))
 	_lane.set_shader_parameter("bars", bars)
@@ -143,9 +160,19 @@ func _apply_theme(f: float) -> void:
 	_now = {}
 	for key in _to:
 		_now[key] = (_from[key] as Color).lerp(_to[key], f)
-	_env.fog_light_color = _now["horizon"]
+	# Space is darker, there is no haze at the horizon.
+	var horizon: Color = _now["horizon"]
+	if _shown == "all":
+		horizon = horizon.darkened(0.45)
+	_env.fog_light_color = horizon
+	_city.set_shader_parameter("line_color", _now["grid"])
+	_city.set_shader_parameter("window_color", _now["sun_top"])
+	_rocks.set_shader_parameter("line_color", _now["grid"])
+	for m in _planet:
+		m.set_shader_parameter("color_a", (_now["grid"] as Color).darkened(0.35))
+		m.set_shader_parameter("color_b", _now["accent"])
 	_sky.set_shader_parameter("top_color", _now["top"])
-	_sky.set_shader_parameter("horizon_color", _now["horizon"])
+	_sky.set_shader_parameter("horizon_color", horizon)
 	_sky.set_shader_parameter("sun_top", _now["sun_top"])
 	_sky.set_shader_parameter("sun_bottom", _now["sun_bottom"])
 	_floor.set_shader_parameter("line_color", _now["grid"])
@@ -270,7 +297,99 @@ func _build_ground() -> void:
 	add_child(Fx.mesh(ring, _pad, Vector3(0, 0.004, 0)))
 
 
-func _build_mountains() -> void:
+func _build_worlds() -> void:
+	var root := Node3D.new()
+	add_child(root)
+	_optional["mountains"] = root
+	_worlds = {"berge": _build_mountains(), "stadt": _build_city(), "all": _build_space()}
+	for n: Node3D in _worlds.values():
+		n.visible = false
+		root.add_child(n)
+
+
+## The new surroundings rise from below, the old ones are gone at once.
+func _show_world(mode: String) -> void:
+	var id: String = WORLD_OF_MODE.get(mode, "berge") if world == "mix" else world
+	if id == _shown or not _worlds.has(id):
+		return
+	var first := _shown == ""
+	_shown = id
+	for key: String in _worlds:
+		_worlds[key].visible = key == id
+	if not _to.is_empty():
+		_apply_theme(_theme_t)
+	if not first:
+		var n: Node3D = _worlds[id]
+		n.position.y = -14.0
+		n.create_tween().tween_property(n, "position:y", 0.0, 1.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+
+
+func _build_city() -> Node3D:
+	_city = _shader("res://shaders/city.gdshader")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var at: Array[Transform3D] = []
+	for side: float in [-1.0, 1.0]:
+		for row in 4:
+			var z := 26.0
+			while z > -84.0:
+				var w := rng.randf_range(3.5, 6.5)
+				var d := rng.randf_range(4.0, 8.0)
+				# Low houses at the lane, towers behind.
+				var h := rng.randf_range(2.5, 6.0) + row * rng.randf_range(2.0, 5.5)
+				at.append(Transform3D(Basis().scaled(Vector3(w, h, d)), Vector3(side * (12.0 + row * 7.5 + rng.randf_range(0, 2)), h / 2.0 - 0.05, z - d / 2.0)))
+				z -= d + rng.randf_range(1.5, 5.0)
+	return _many(BoxMesh.new(), at, _city)
+
+
+func _build_space() -> Node3D:
+	var root := Node3D.new()
+	var ball := SphereMesh.new()
+	ball.radial_segments = 48
+	ball.rings = 24
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(1, 1)
+	for part: Array in [[ball, 26.0, false], [plane, 64.0, true]]:
+		var m := _shader("res://shaders/planet.gdshader")
+		m.set_shader_parameter("ring", part[2])
+		_planet.append(m)
+		var mi := Fx.mesh(part[0], m, Vector3(-52, 34, -66))
+		mi.scale = Vector3.ONE * float(part[1])
+		mi.rotation_degrees = Vector3(18, 0, -24)
+		root.add_child(mi)
+	_rocks = _shader("res://shaders/rock.gdshader")
+	var stone := SphereMesh.new()
+	stone.radial_segments = 7
+	stone.rings = 4
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var at: Array[Transform3D] = []
+	for i in 70:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var near := rng.randf()
+		var pos := Vector3(side * rng.randf_range(8.0, 44.0), rng.randf_range(-1.0, 16.0), rng.randf_range(-80.0, 15.0))
+		var size := lerpf(0.5, 3.2, near * near) * (1.0 if absf(pos.x) > 14.0 else 0.4)
+		at.append(Transform3D(Basis.from_euler(Vector3(rng.randf() * TAU, 0, rng.randf() * TAU)).scaled(Vector3(size, size * rng.randf_range(0.6, 1.0), size * rng.randf_range(0.7, 1.3))), pos))
+	root.add_child(_many(stone, at, _rocks))
+	return root
+
+
+## Many copies of one mesh in a single draw call.
+func _many(m: Mesh, at: Array[Transform3D], mat: Material) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = m
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, at[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func _build_mountains() -> Node3D:
 	_terrain = _shader("res://shaders/terrain.gdshader")
 	var noise := FastNoiseLite.new()
 	noise.seed = 11
@@ -294,9 +413,7 @@ func _build_mountains() -> void:
 					st.set_uv(Vector2(c + o.x, r + o.y))
 					st.add_vertex(at.call(side, c + o.x, r + o.y))
 	st.index()
-	var mountains := Fx.mesh(st.commit(), _terrain)
-	add_child(mountains)
-	_optional["mountains"] = mountains
+	return Fx.mesh(st.commit(), _terrain)
 
 
 func _build_arches() -> void:

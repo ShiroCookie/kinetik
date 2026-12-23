@@ -14,6 +14,9 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 ![Posen-Wand](docs/posen.png)
 ![Auswahl von Handschuhen, Orbs und Hindernissen](docs/aussehen.png)
 ![Mix-Modus](docs/mix.png)
+![Kombinationen](docs/kombis.png)
+![Arena Stadt](docs/stadt.png)
+![Arena Weltall](docs/weltall.png)
 ![Songauswahl](docs/songauswahl.png)
 ![Auswertung mit Rang](docs/ergebnis.png)
 
@@ -35,7 +38,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Freies Spiel:** Song, Modus und Stufe frei wählbar, mit Hörprobe und eigenem Rekord je Kombination.
 - **Tages-Challenge:** Jeden Tag ein anderer Song mit einer Besonderheit (Haken-Tag, Beine-Tag, Blitz, Doppelschlag). Sie ist den ganzen Tag gleich, damit du deinen Bestwert schlagen kannst.
 - **Stufe passt sich an:** Triffst du im Workout fast alles, wird es alle vier Takte schwerer, sonst leichter. In den Einstellungen abschaltbar.
-- **8 selbst erzeugte Tracks** (90–140 BPM). Die Beat-Maps entstehen im Spiel, sodass jeder Track in jedem Modus und auf jeder Stufe spielbar ist.
+- **12 selbst erzeugte Tracks** (90–140 BPM), von Synthwave über Disco und Breakbeat bis Trance und Industrial. Die Beat-Maps entstehen im Spiel, sodass jeder Track in jedem Modus und auf jeder Stufe spielbar ist.
 - **Statistik über Tage:**
   - Serie (Tage in Folge)
   - Wochenziel (Standard 60 Min)
@@ -51,7 +54,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken. Hier zählt nur der Kopf, auch im Look „Posen-Wand“.
 - **Deckung:** Bei einer grünen Druckwelle beide Fäuste vors Gesicht halten.
 - **Auswertung:** Rang von S bis D, härtester Schlag in km/h und Rekorde.
-- **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
+- **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Statt der Berge gibt es auch eine Stadt und das Weltall mit Planet und Asteroiden. Voreingestellt wechselt die Umgebung mit dem Modus, in den Einstellungen kannst du eine fest wählen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
 - **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden.
 - **Beenden:** Im Menü gibt es „Spiel beenden“. Zur Sicherheit musst du es zweimal wählen.
 - **Bedienung:** Runde Menü-Buttons kannst du schlagen. Alle Buttons, auch die flachen auf den Tafeln, wählst du mit dem Strahl aus dem Controller und dem Abzug. Die Körpergröße misst das Spiel beim ersten Start eines Trainings. In den Einstellungen kannst du sie neu messen oder per Regler zentimetergenau einstellen.

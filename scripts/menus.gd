@@ -433,6 +433,9 @@ func _build_settings() -> void:
 	_choices(t, 3, "Bildrate", [["72 Hz", 72], ["90 Hz", 90]], func(): return set.refresh, func(v):
 		set.refresh = v
 		main.apply_refresh())
+	_choices(t, 4, "Arena", Arena.WORLDS.keys().map(func(w): return [Arena.WORLDS[w], w]), func(): return set.world, func(v):
+		set.world = v
+		main.arena.world = v)
 
 	_note = _text(board, "", 46, Fx.TEXT, Vector3(0, -0.66, 0), 0.0018)
 	_text(board, TIP, 46, Fx.MUTED, Vector3(0, -0.95, 0), 0.0018)

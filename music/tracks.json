@@ -467,6 +467,278 @@
   ]
  },
  {
+  "id": "discokugel",
+  "title": "Discokugel",
+  "role": "main",
+  "bpm": 118,
+  "length": 97.627,
+  "audio": "res://music/discokugel.ogg",
+  "boost": "res://music/discokugel_boost.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 8,
+    "energy": 2
+   },
+   {
+    "bars": 12,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   }
+  ],
+  "chords": [
+   [
+    41,
+    [
+     53,
+     57,
+     60
+    ]
+   ],
+   [
+    38,
+    [
+     50,
+     53,
+     57
+    ]
+   ],
+   [
+    46,
+    [
+     50,
+     53,
+     58
+    ]
+   ],
+   [
+    36,
+    [
+     48,
+     52,
+     55
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "bruchwerk",
+  "title": "Bruchwerk",
+  "role": "main",
+  "bpm": 130,
+  "length": 96.0,
+  "audio": "res://music/bruchwerk.ogg",
+  "boost": "res://music/bruchwerk_boost.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 8,
+    "energy": 1
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 16,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   }
+  ],
+  "chords": [
+   [
+    43,
+    [
+     55,
+     58,
+     62
+    ]
+   ],
+   [
+    39,
+    [
+     51,
+     55,
+     58
+    ]
+   ],
+   [
+    46,
+    [
+     50,
+     53,
+     58
+    ]
+   ],
+   [
+    41,
+    [
+     53,
+     57,
+     60
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "hoehenflug",
+  "title": "H\u00f6henflug",
+  "role": "main",
+  "bpm": 138,
+  "length": 83.478,
+  "audio": "res://music/hoehenflug.ogg",
+  "boost": "res://music/hoehenflug_boost.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 12,
+    "energy": 2
+   },
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 20,
+    "energy": 3
+   },
+   {
+    "bars": 8,
+    "energy": 1
+   }
+  ],
+  "chords": [
+   [
+    47,
+    [
+     54,
+     59,
+     62
+    ]
+   ],
+   [
+    43,
+    [
+     55,
+     59,
+     62
+    ]
+   ],
+   [
+    38,
+    [
+     50,
+     54,
+     57
+    ]
+   ],
+   [
+    45,
+    [
+     52,
+     57,
+     61
+    ]
+   ]
+  ]
+ },
+ {
+  "id": "stahlwerk",
+  "title": "Stahlwerk",
+  "role": "main",
+  "bpm": 125,
+  "length": 92.16,
+  "audio": "res://music/stahlwerk.ogg",
+  "boost": "res://music/stahlwerk_boost.ogg",
+  "sections": [
+   {
+    "bars": 4,
+    "energy": 1
+   },
+   {
+    "bars": 12,
+    "energy": 2
+   },
+   {
+    "bars": 12,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 0
+   },
+   {
+    "bars": 12,
+    "energy": 3
+   },
+   {
+    "bars": 4,
+    "energy": 1
+   }
+  ],
+  "chords": [
+   [
+    38,
+    [
+     50,
+     53,
+     57
+    ]
+   ],
+   [
+    46,
+    [
+     50,
+     53,
+     58
+    ]
+   ],
+   [
+    41,
+    [
+     53,
+     57,
+     60
+    ]
+   ],
+   [
+    45,
+    [
+     52,
+     57,
+     61
+    ]
+   ]
+  ]
+ },
+ {
   "id": "ausklang",
   "title": "Ausklang",
   "role": "cooldown",

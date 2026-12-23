@@ -42,6 +42,8 @@ var voice := 8
 var glove := "armor"
 var orb := "core"
 var obstacle := "gate"
+## Surroundings, see Arena.WORLDS.
+var world := "mix"
 ## Degrees the glove is turned on the controller.
 var glove_lean := 15
 ## Mix pose walls into the dodging parts of a training.
@@ -78,6 +80,7 @@ func load_file(p_path := PATH) -> void:
 		language = _choice(d, "language", language, Lang.NAMES)
 		coach = _choice(d, "coach", coach, {"": 0, "en": 0, "de": 0})
 		voice = clampi(int(d.get("voice", voice)), 0, 10)
+		world = _choice(d, "world", world, Arena.WORLDS)
 		glove = _choice(d, "glove", glove, Skins.GLOVES)
 		orb = _choice(d, "orb", orb, Skins.ORBS)
 		obstacle = _choice(d, "obstacle", obstacle, Skins.OBSTACLES)
@@ -117,7 +120,7 @@ func save() -> void:
 	if f:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height,
 			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "lengths": lengths,
-			"combos": combos, "language": language, "coach": coach, "voice": voice,
+			"combos": combos, "world": world, "language": language, "coach": coach, "voice": voice,
 			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses, "foveation": foveation,
 			"resolution": resolution, "smoothing": smoothing, "refresh": refresh}, " "))
 

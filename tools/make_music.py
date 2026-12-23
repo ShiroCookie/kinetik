@@ -5,6 +5,7 @@ Every track consists of two files that play in sync: the song itself and a
 "_boost" layer (melody, extra percussion) that the game fades in with the
 combo. Output: music/*.ogg, music/tracks.json and the sound effects in sfx/.
 Run from the project root:  python3 tools/make_music.py
+With --new only tracks without files are rendered.
 """
 import json
 import multiprocessing
@@ -348,6 +349,9 @@ PROGRESSIONS = {
     "em": [(40, [52, 55, 59]), (36, [48, 52, 55]), (43, [55, 59, 62]), (38, [50, 54, 57])],
     "dm": [(38, [50, 53, 57]), (46, [50, 53, 58]), (41, [53, 57, 60]), (45, [52, 57, 61])],
     "c": [(36, [48, 52, 55]), (43, [55, 59, 62]), (45, [57, 60, 64]), (41, [53, 57, 60])],
+    "gm": [(43, [55, 58, 62]), (39, [51, 55, 58]), (46, [50, 53, 58]), (41, [53, 57, 60])],
+    "bm": [(47, [54, 59, 62]), (43, [55, 59, 62]), (38, [50, 54, 57]), (45, [52, 57, 61])],
+    "f": [(41, [53, 57, 60]), (38, [50, 53, 57]), (46, [50, 53, 58]), (36, [48, 52, 55])],
     "fm": [(41, [53, 56, 60]), (37, [49, 53, 56]), (44, [56, 60, 63]), (39, [51, 55, 58])],
 }
 
@@ -370,6 +374,18 @@ STYLES = {
               "bass_sound": "fm", "arp": [2, None, 1, 0, None, 1, 2, None], "arp_sound": "square", "lead": "saw"},
     "storm": {"kick": [0, 4, 8, 12, 14], "bass": [(0, 2, 0), (2, 1, 0), (3, 1, 1), (4, 2, 0), (6, 2, 0), (8, 2, 0), (10, 1, 0), (11, 1, 1), (12, 2, 0), (14, 2, 1)],
               "bass_sound": "fm", "arp": [3, 2, 1, 0, 3, 2, 1, 4], "arp_sound": "pluck", "lead": "chip"},
+    # Disco: octave bass, offbeat chords, open hats.
+    "disco": {"kick": FOUR, "bass": [(s, 2, s // 2 % 2) for s in range(0, 16, 2)], "bass_sound": "round",
+              "arp": [None, None, 3, None, None, 4, 5, None], "arp_sound": "pluck", "lead": "bell"},
+    # Broken beat instead of four on the floor.
+    "breaks": {"kick": [0, 6, 10], "bass": [(0, 3, 0), (3, 1, 1), (6, 2, 0), (10, 3, 0), (13, 1, 1), (14, 2, 0)],
+               "bass_sound": "fm", "arp": [0, None, 2, None, 3, None, 2, 1], "arp_sound": "glass", "lead": "saw"},
+    # Trance: rolling bass between the kicks, fast wide arpeggio.
+    "trance": {"kick": FOUR, "bass": [(s, 2, 0) for s in (2, 6, 10, 14)], "bass_sound": "saw",
+               "arp": [0, 3, 1, 4, 2, 5, 1, 3], "arp_sound": "pluck", "lead": "saw"},
+    # Industrial: hammering kicks and a metallic growl, hardly any melody.
+    "steel": {"kick": [0, 4, 8, 10, 12], "bass": [(0, 1, 0), (1, 1, 0), (3, 2, 0), (6, 1, 1), (8, 1, 0), (9, 1, 0), (11, 2, 0), (14, 1, 1)],
+              "bass_sound": "fm", "arp": [0, None, None, 0, None, None, 3, None], "arp_sound": "square", "lead": "chip"},
 }
 
 
@@ -398,6 +414,14 @@ TRACKS = [
     {"id": "sturmfront", "title": "Sturmfront", "role": "main", "bpm": 140, "seed": 6, "key": "em", "style": STYLES["storm"],
      "sections": [sec("intro", 4, 1), sec("drop", 16, 3), sec("break", 4, 0), sec("drop2", 20, 3),
                   sec("outro", 4, 1)]},
+    {"id": "discokugel", "title": "Discokugel", "role": "main", "bpm": 118, "seed": 8, "key": "f", "style": STYLES["disco"],
+     "sections": [sec("intro", 4, 0), sec("a", 8, 2), sec("b", 12, 3), sec("break", 4, 1), sec("c", 16, 3), sec("outro", 4, 1)]},
+    {"id": "bruchwerk", "title": "Bruchwerk", "role": "main", "bpm": 130, "seed": 9, "key": "gm", "style": STYLES["breaks"],
+     "sections": [sec("intro", 4, 0), sec("build", 8, 1), sec("drop", 16, 3), sec("break", 4, 0), sec("drop2", 16, 3), sec("outro", 4, 1)]},
+    {"id": "hoehenflug", "title": "Höhenflug", "role": "main", "bpm": 138, "seed": 10, "key": "bm", "style": STYLES["trance"],
+     "sections": [sec("intro", 4, 0), sec("build", 12, 2), sec("break", 4, 0), sec("drop", 20, 3), sec("outro", 8, 1)]},
+    {"id": "stahlwerk", "title": "Stahlwerk", "role": "main", "bpm": 125, "seed": 12, "key": "dm", "style": STYLES["steel"],
+     "sections": [sec("intro", 4, 1), sec("a", 12, 2), sec("drop", 12, 3), sec("break", 4, 0), sec("drop2", 12, 3), sec("outro", 4, 1)]},
     {"id": "ausklang", "title": "Ausklang", "role": "cooldown", "bpm": 90, "seed": 7, "key": "am", "style": STYLES["soft"],
      "sections": [sec("intro", 4, 0), sec("a", 16, 1), sec("b", 8, 0), sec("outro", 4, 0)]},
 ]
@@ -506,6 +530,9 @@ def save(name, data, quality):
 
 
 def make_track(track):
+    files = ["res://music/%s%s.ogg" % (track["id"], x) for x in ("", "_boost")]
+    if "--new" in sys.argv and all(os.path.exists(os.path.join(ROOT, f[6:])) for f in files):
+        return files[0], files[1], sum(s["bars"] for s in track["sections"]) * 240.0 / track["bpm"]
     base, boost, length = render(track)
     return save(track["id"], base, 3), save(track["id"] + "_boost", boost, 2), length
 
@@ -514,10 +541,11 @@ def main():
     out = os.path.join(ROOT, "music")
     os.makedirs(out, exist_ok=True)
     for old in os.listdir(out):
-        if old.endswith((".wav", ".ogg", ".json", ".import")):
+        if "--new" not in sys.argv and old.endswith((".wav", ".ogg", ".json", ".import")):
             os.remove(os.path.join(out, old))
     index = []
-    save("menu", make_menu_music(), 3)
+    if "--new" not in sys.argv:
+        save("menu", make_menu_music(), 3)
     with multiprocessing.Pool() as pool:
         results = pool.map(make_track, TRACKS)
     for tr, (audio, boost, length) in zip(TRACKS, results):
@@ -535,8 +563,9 @@ def main():
         print("%-13s %3d BPM  %5.1f s" % (tr["title"], tr["bpm"], length))
     with open(os.path.join(out, "tracks.json"), "w") as f:
         json.dump(index, f, indent=1)
-    make_sfx()
-    make_sfx_jingles()
+    if "--new" not in sys.argv:
+        make_sfx()
+        make_sfx_jingles()
 
 
 if __name__ == "__main__":

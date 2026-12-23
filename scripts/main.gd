@@ -110,6 +110,7 @@ func _ready() -> void:
 	_setup_xr()
 	arena = Arena.new()
 	add_child(arena)
+	arena.world = settings.world
 	_build_player()
 	settings.apply_audio()
 	for id: String in ["select", "back", "finish"]:
@@ -998,6 +999,8 @@ func _shots() -> void:
 		["songauswahl", "page", "free", 0.0],
 		["einstellungen", "page", "settings", 0.0, "Training"],
 		["einstellungen_ton", "page", "settings", 0.0, "Ton"],
+		["arena_stadt", "bruchwerk", "rhythmus", 24.0],
+		["arena_weltall", "hoehenflug", "mix", 30.0],
 		["kombis", "neon_puls", "kombi", 26.0],
 		["einstellungen_koerper", "page", "settings", 0.0, "Körper"],
 		["einstellungen_grafik", "page", "settings", 0.0, "Grafik"],
