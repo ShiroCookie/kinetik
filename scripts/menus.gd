@@ -403,7 +403,7 @@ func _build_settings() -> void:
 			_refresh_lengths())
 	_switches(t, 2, "Inhalt", [["Ausweichen", "dodging"], ["Kniebeugen", "squats"]])
 	_switches(t, 3, "", [["Posen", "poses"], ["Deckung", "guards"]])
-	_switches(t, 4, "Verlauf", [["Passt sich an", "adaptive"], ["Kombis", "combos"]])
+	_switches(t, 4, "Verlauf", [["Adaptiv", "adaptive"], ["Kombis", "combos"], ["Fokus", "focus"]])
 
 	t = _tab_nodes["Ton"]
 	_slider(t, 0, "Musik", [0, 10, 1], func(): return set.music, func(v: float): set.music = roundi(v), func(v: float): return "%d" % v)
@@ -527,7 +527,8 @@ func _switches(parent: Node3D, row: int, text: String, options: Array) -> void:
 	_row_name(parent, row, text)
 	for i in options.size():
 		var key: String = options[i][1]
-		var b := _chip(parent, "", Vector2(0.91, 0.17), Fx.WARN, Vector2(-0.04 + i * 0.96, ROWS[row]), func(): _change(func(): main.settings.set(key, not main.settings.get(key))))
+		var w := 1.92 / options.size()
+		var b := _chip(parent, "", Vector2(w - 0.05, 0.17), Fx.WARN, Vector2(-0.52 + (i + 0.5) * w, ROWS[row]), func(): _change(func(): main.settings.set(key, not main.settings.get(key))))
 		_updaters.append(func():
 			b.selected = main.settings.get(key)
 			b.set_text("%s: %s" % [tr(options[i][0]), tr("An") if b.selected else tr("Aus")]))
@@ -678,7 +679,8 @@ func _build_results() -> void:
 
 
 ## t: totals of the session. best_before: record before this session.
-func fill_results(kind: String, t: Dictionary, best_before: int) -> void:
+## tip: see Technique.tip().
+func fill_results(kind: String, t: Dictionary, best_before: int, tip := "") -> void:
 	var store: StatsStore = main.store
 	_clear(_results_panel)
 	var rank := StatsStore.rank(t)
@@ -708,6 +710,10 @@ func fill_results(kind: String, t: Dictionary, best_before: int) -> void:
 		var special: bool = tiles[i][1] == "NEUER REKORD!"
 		_text(_results_panel, tiles[i][0], 92, Fx.WARN if special else Color.WHITE, pos, 0.0018)
 		_text(_results_panel, tiles[i][1], 50, Fx.WARN if special else Fx.MUTED, pos + Vector3(0, -0.14, 0), 0.0018)
+	if tip != "":
+		# One thing to take along; days in a row and the week are in the main menu.
+		_text(_results_panel, tip, 56, Fx.GOOD, Vector3(0.38, -0.51, 0), 0.0018)
+		return
 	_text(_results_panel, tr("%d %s in Folge  ·  Woche: %d / %d Min") % [store.streak(), tr("Tag") if store.streak() == 1 else tr("Tage"),
 		int(store.week_minutes()), store.weekly_goal_min], 50, Fx.TEXT, Vector3(0.38, -0.57, 0), 0.0018)
 

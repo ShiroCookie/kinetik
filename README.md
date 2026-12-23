@@ -57,6 +57,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken. Hier zählt nur der Kopf, auch im Look „Posen-Wand“.
 - **Deckung:** Bei einer grünen Druckwelle beide Fäuste vors Gesicht halten.
 - **Finale:** Am Ende jeder Runde landet ein großer Orb vor dir. Du hämmerst mit beiden Fäusten darauf ein, er bekommt mit jedem Treffer mehr Risse und platzt mit dem letzten Schlag oder dem letzten Takt. Verlieren kannst du dabei nichts, Treffer geben Extrapunkte. Nach der letzten Runde fällt es größer aus. Aufwärmen und Cool-down enden ruhig.
+- **Technik:** Das Spiel merkt sich je Hand, wie sauber Geraden, Haken und Aufwärtshaken sitzen und wie nah sie am Takt sind. Nach dem Training gibt es genau einen Tipp, zum Beispiel „Linker Haken: 60 % sauber. Hol weiter von der Seite aus.“ Dein schwächster Schlag kommt in den nächsten Runden etwas öfter vor, das steht dann als „Fokus“ im Countdown (abschaltbar, nie in der Tages-Challenge). Schläge genau im Takt geben ein paar Extrapunkte und einen leisen Zusatzton.
 - **Auswertung:** Rang von S bis D, härtester Schlag in km/h und Rekorde.
 - **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Statt der Berge gibt es auch eine Stadt und das Weltall mit Planet und Asteroiden. Voreingestellt wechselt die Umgebung mit dem Modus, in den Einstellungen kannst du eine fest wählen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
 - **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden.
@@ -173,6 +174,7 @@ scripts/hud.gd          Anzeigetafeln links und rechts der Bahn
 scripts/game.gd         Ein laufender Block: Spawning, Treffer, Ausweichen, HUD
 scripts/finale.gd       Großer Orb am Ende einer Runde
 scripts/map_gen.gd      Erzeugt Beat-Maps je Modus und Intensität
+scripts/technique.gd    Technik: sauber oder nicht, Takt, Tipp und Fokus-Schlag
 scripts/stats_store.gd  Statistik: Sitzungen, Serie, Wochenziel, 7-Tage-Verlauf
 scripts/skins.gd        Auswahl an Handschuhen, Orbs und Hindernissen samt Materialien
 scripts/target.gd       Ziel mit Trefferseite
@@ -228,6 +230,10 @@ godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotes
 `godot --headless --xr-mode off -s tools/punch_test.gd` simuliert Geraden, Haken,
 Aufwärtshaken und Bewegungen in der Deckung mit Tracking-Rauschen und prüft, ob die
 Treffererkennung richtig entscheidet.
+
+### Takt-Test
+`godot --headless --xr-mode off -s tools/timing_test.gd` simuliert pünktliche, zu frühe und
+zu späte Schläge und prüft, welcher Tipp dabei herauskommt.
 
 ### Aufwärm- und Cool-down-Test
 `godot --headless --xr-mode off -s tools/calm_test.gd` erzeugt viele Aufwärm- und

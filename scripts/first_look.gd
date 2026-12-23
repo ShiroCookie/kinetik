@@ -34,7 +34,7 @@ func setup(mode: String, h: float) -> void:
 	# These place themselves in the world, so they are not scaled.
 	Fx.shatter(self, PLACE, Fx.LEFT, Vector3.FORWARD, 0.2)
 	var words := ""
-	for w: String in ["PERFEKT", "GUT", "ANDERE HAND", "GERADE!", "VON DER SEITE!", "VON UNTEN!"]:
+	for w: String in ["PERFEKT", "GUT", "ANDERE HAND", "GERADE!", "VON DER SEITE!", "VON UNTEN!", "IM TAKT"]:
 		words += tr(w)
 	for size: int in [72, 100, 150]:
 		var l := Fx.label(words + "×+0123456789 km/h", size, Fx.TEXT, 0.001)

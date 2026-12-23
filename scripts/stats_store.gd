@@ -9,6 +9,10 @@ var weekly_goal_min := 60
 var sessions: Array = []
 ## How many trainings of the plan are done.
 var plan_step := 0
+## The last punches of every kind as [seen, clean], see Technique.
+var technique := {}
+## So many are remembered, older ones fade.
+const MEMORY := 40.0
 var path := PATH
 
 
@@ -21,12 +25,36 @@ func load_file(p_path := PATH) -> void:
 		weekly_goal_min = int(parsed.get("weekly_goal_min", 60))
 		plan_step = int(parsed.get("plan_step", 0))
 		sessions = parsed.get("sessions", [])
+		technique = _read_technique(parsed.get("technique"))
+
+
+## Older files have none, and damaged entries are left out.
+static func _read_technique(saved: Variant) -> Dictionary:
+	var out := {}
+	if saved is Dictionary:
+		for id: String in Technique.NAMES:
+			var v: Variant = saved.get(id)
+			if v is Array and v.size() == 2 and v[0] is float and v[1] is float and v[0] >= v[1] and v[1] >= 0.0:
+				out[id] = v
+	return out
+
+
+## Remembers the punches of a finished block.
+func learn(block: Technique) -> void:
+	if block.timed == 0:
+		return
+	var now := block.short()
+	for id: String in now:
+		var old: Array = technique.get(id, [0.0, 0.0])
+		var seen: float = old[0] + now[id][0]
+		var keep := minf(1.0, MEMORY / maxf(1.0, seen))
+		technique[id] = [snappedf(seen * keep, 0.01), snappedf((old[1] + now[id][1]) * keep, 0.01)]
 
 
 func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"weekly_goal_min": weekly_goal_min, "plan_step": plan_step, "sessions": sessions}, " "))
+		f.store_string(JSON.stringify({"weekly_goal_min": weekly_goal_min, "plan_step": plan_step, "sessions": sessions, "technique": technique}, " "))
 
 
 func add_session(kind: String, stats: Dictionary) -> void:
