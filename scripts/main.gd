@@ -597,6 +597,7 @@ func _test_menus() -> void:
 	var pointed := press_on_ray(eye, (chip.global_position - eye).normalized(), "L") and settings.glove == "mma" and chip.selected
 	print("TEST pointer ok=", pointed)
 	open_page("settings")
+	menus.show_tab("Körper")
 	var slider: PanelSlider = menus.height_slider
 	slider.scale = Vector3.ONE
 	var at := slider.to_global(Vector3(0.25 * slider.size.x, 0, 0))
