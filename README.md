@@ -53,6 +53,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Trefferklang:** Ein trockener Schlag, dazu bei sauberen Treffern leise ein Ton aus dem laufenden Akkord, genau auf dem Takt.
 - **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken. Hier zählt nur der Kopf, auch im Look „Posen-Wand“.
 - **Deckung:** Bei einer grünen Druckwelle beide Fäuste vors Gesicht halten.
+- **Finale:** Am Ende jeder Runde landet ein großer Orb vor dir. Du hämmerst mit beiden Fäusten darauf ein, er bekommt mit jedem Treffer mehr Risse und platzt mit dem letzten Schlag oder dem letzten Takt. Verlieren kannst du dabei nichts, Treffer geben Extrapunkte. Nach der letzten Runde fällt es größer aus. Aufwärmen und Cool-down enden ruhig.
 - **Auswertung:** Rang von S bis D, härtester Schlag in km/h und Rekorde.
 - **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Statt der Berge gibt es auch eine Stadt und das Weltall mit Planet und Asteroiden. Voreingestellt wechselt die Umgebung mit dem Modus, in den Einstellungen kannst du eine fest wählen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
 - **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden.
@@ -150,6 +151,7 @@ scripts/settings.gd     Einstellungen und Lautstärke
 scripts/arena.gd        Himmel, Berge, Bahn, Spektrum-Balken, Farbwelten
 scripts/hud.gd          Anzeigetafeln links und rechts der Bahn
 scripts/game.gd         Ein laufender Block: Spawning, Treffer, Ausweichen, HUD
+scripts/finale.gd       Großer Orb am Ende einer Runde
 scripts/map_gen.gd      Erzeugt Beat-Maps je Modus und Intensität
 scripts/stats_store.gd  Statistik: Sitzungen, Serie, Wochenziel, 7-Tage-Verlauf
 scripts/skins.gd        Auswahl an Handschuhen, Orbs und Hindernissen samt Materialien

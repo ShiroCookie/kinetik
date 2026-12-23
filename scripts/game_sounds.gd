@@ -28,7 +28,8 @@ func setup(track: Dictionary, latency: float) -> void:
 	_chords = track.get("chords", _chords)
 	_beat = 60.0 / float(track["bpm"])
 	_latency = latency
-	for id: String in ["punch_1", "punch_2", "punch_3", "punch_4", "punch_soft", "tone", "guard", "bump", "tick", "go"]:
+	for id: String in ["punch_1", "punch_2", "punch_3", "punch_4", "punch_soft", "tone", "guard", "bump", "tick", "go",
+			"finale_rise", "finale_hit_1", "finale_hit_2", "finale_boom", "finale_chord"]:
 		_samples[id] = load(PATH % id)
 	for bus: StringName in [&"Sfx", &"SfxL", &"SfxR"]:
 		var p := AudioStreamPlayer.new()
@@ -90,6 +91,42 @@ func countdown(go: bool) -> void:
 	if shift > 6:
 		shift -= 12
 	_play("go" if go else "tick", -8.0, pow(2.0, shift / 12.0))
+
+
+## The big orb comes. It lands after so many seconds.
+func finale_rise(seconds: float) -> void:
+	_play("finale_rise", 2.0, 2.0 / seconds)
+
+
+func finale_land() -> void:
+	_play("finale_boom", -13.0, 1.5)
+
+
+## progress: 0..1. The crack gets brighter, and a tone on the next sixteenth
+## climbs up the chord.
+func finale_hit(progress: float, side: String, speed: float, song_time: float) -> void:
+	var bus: StringName = &"SfxL" if side == "L" else &"SfxR"
+	_last_punch = (_last_punch + 1) % 4
+	_play("finale_hit_%d" % (_last_punch % 2 + 1), lerpf(-5.0, 0.0, clampf((speed - 1.5) / 5.0, 0.0, 1.0)), lerpf(0.92, 1.2, progress), bus)
+	var step := _beat / 4.0
+	var t := (floorf(song_time / step) + 1.0) * step
+	var i := int(progress * 8.0)
+	_waiting.append([t, int(_chord_at(t)[1][i % 3]) + 12 * (i / 3), -12.0, bus])
+
+
+## The bass hit of the burst, with a chord on the current root on top.
+func finale_burst(song_time: float) -> void:
+	var shift := posmod(int(_chord_at(song_time)[0]) - 45, 12)
+	if shift > 6:
+		shift -= 12
+	_play("finale_boom", 0.0)
+	_play("finale_chord", -5.0, pow(2.0, shift / 12.0))
+
+
+## Sounds that are still ringing wait as well.
+func set_paused(p: bool) -> void:
+	for player: AudioStreamPlayer in get_children():
+		player.stream_paused = p
 
 
 ## The small tolerance keeps a hit on the first beat in its own bar.

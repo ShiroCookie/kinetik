@@ -487,6 +487,57 @@ def make_sfx_jingles():
                         (0.75, 79, 1.2), (0.9, 84, 1.4)], 3.0, "saw", 0.9))
 
 
+def make_sfx_finale():
+    """The big orb at the end of a block: it comes, gets hit and bursts."""
+    rng = np.random.default_rng(21)
+    out = lambda name, data: write_wav(os.path.join(ROOT, "sfx", name + ".wav"), data)
+
+    # Two seconds of rising air; the game fits the length to one bar.
+    t = times(2.0)
+    n = len(t)
+    x = t / 2.0
+    low, high = band_noise(rng, n, 300, 900), band_noise(rng, n, 1800, 6000)
+    hum = np.sin(2 * np.pi * np.cumsum(110 * 2 ** (x * 2)) / SR)
+    flutter = 1 - 0.45 * (0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(4 + 12 * x) / SR))
+    rise = (low * (1 - x) * 0.6 + high * x * 0.7 + hum * 0.3) * flutter * x ** 1.8
+    out("finale_rise", rise * np.clip((2.0 - t) / 0.03, 0, 1) * 0.6)
+
+    # A punch with more weight and a crack like breaking glass, without a clear
+    # note. Two versions that take turns.
+    for i, pitch in enumerate((92, 101)):
+        t = times(0.42)
+        n = len(t)
+        body = np.sin(2 * np.pi * np.cumsum(pitch * (1 + 2.0 * np.exp(-t * 40))) / SR) * np.exp(-t * 17)
+        knock = band_noise(rng, n, 220, 700) * np.exp(-t * 28)
+        smack = band_noise(rng, n, 1500, 5000) * np.exp(-t * 70)
+        crack = np.zeros(n)
+        for at in np.sort(rng.uniform(0.0, 0.16, 7)):
+            k = int(at * SR)
+            crack[k:] += band_noise(rng, n - k, 2500, 8000) * np.exp(-t[: n - k] * 180) * rng.uniform(0.3, 0.8) * (1 - at * 4)
+        hit = np.tanh((body * 0.9 + knock * 1.0 + smack * 0.8 + crack * 0.5) * 1.3)
+        out("finale_hit_%d" % (i + 1), hit * np.minimum(1, t / 0.0012) * np.clip((0.42 - t) / 0.08, 0, 1) * 0.8)
+
+    # The burst: a drop into the bass with overtones (small speakers play only
+    # those), a blast and a long bright tail.
+    t = times(2.6)
+    n = len(t)
+    ph = 2 * np.pi * np.cumsum(38 + 120 * np.exp(-t * 9)) / SR
+    boom = np.tanh((np.sin(ph) + 0.45 * np.sin(2 * ph) + 0.25 * np.sin(3 * ph)) * 1.8) * np.exp(-t * 2.4)
+    blast = band_noise(rng, n, 180, 1400) * np.exp(-t * 7)
+    boom = np.tanh((boom * 0.75 + blast * 1.0) * 1.2) * np.minimum(1, t / 0.002)
+    wide = np.stack([boom + 0.55 * band_noise(rng, n, 2500, 9000) * np.exp(-t * 2.6) for _ in range(2)], axis=1)
+    out("finale_boom", wide / np.max(np.abs(wide)) * np.clip((2.6 - t) / 0.4, 0, 1)[:, None] * 0.9)
+
+    # The chord on top: root, fifth and octaves of A, so it fits major and minor.
+    buf = np.zeros((int(2.6 * SR), 2))
+    for k, m in enumerate((57, 64, 69, 76, 81)):
+        add(buf, lead_note(m, 2.0, "saw"), k * 0.012, 1.0, (-0.4, 0.4)[k % 2])
+        add(buf, lead_note(m + 12, 1.6, "bell"), k * 0.05, 0.8, (0.5, -0.5)[k % 2])
+    buf = np.tanh((buf + reverb(buf, 2.0) * 0.4) * 1.6)
+    t = times(2.6)[: len(buf)]
+    out("finale_chord", buf / np.max(np.abs(buf)) * np.clip((2.6 - t) / 0.5, 0, 1)[:, None] * 0.7)
+
+
 def make_menu_music():
     """A calm loop for the menu. The tail wraps around, so the loop is seamless."""
     beat = 60.0 / 84
@@ -566,11 +617,13 @@ def main():
     if "--new" not in sys.argv:
         make_sfx()
         make_sfx_jingles()
+        make_sfx_finale()
 
 
 if __name__ == "__main__":
     if "--sfx" in sys.argv:  # only the sound effects, music stays untouched
         make_sfx()
         make_sfx_jingles()
+        make_sfx_finale()
     else:
         main()
