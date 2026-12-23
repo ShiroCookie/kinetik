@@ -85,6 +85,7 @@ func _build() -> void:
 	_build_look()
 	_build_pause()
 	_build_results()
+	main.bench.build_page(self)
 	for p: Node3D in _pages.values():
 		p.visible = false
 
@@ -448,10 +449,12 @@ func _build_settings() -> void:
 				main.driver.start_test()
 			else:
 				main.driver.turn_off())
+	_row_name(t, 3, "Messlauf")
+	_chip(t, Benchmark.BUTTON, Vector2(1.87, 0.17), Fx.WARN, Vector2(0.44, ROWS[3]), func(): main.bench.start())
 	_text(t, "Schön: glatte Kanten und 90 Hz, braucht am meisten Strom.\nAusgewogen: genauso scharf, etwas gröbere Kanten, 72 Hz.\nSparsam: weniger Pixel, die SteamVR hochrechnet, und\nam Rand des Blickfelds gröber.",
-		46, Fx.TEXT, Vector3(0, 0.09, 0), 0.0018)
+		46, Fx.TEXT, Vector3(0, 0.2, 0), 0.0018)
 	if not main.driver.available():
-		_text(t, "Alles einzeln: siehe Grafik. Den Verbrauch in Watt zeigt\ndie Leistungsanzeige von SteamVR.", 46, Fx.MUTED, Vector3(0, -0.34, 0), 0.0018)
+		_text(t, "Alles einzeln: siehe Grafik. Den Verbrauch in Watt zeigt\ndie Leistungsanzeige von SteamVR.", 46, Fx.MUTED, Vector3(0, -0.38, 0), 0.0018)
 
 	_note = _text(board, "", 46, Fx.TEXT, Vector3(0, -0.66, 0), 0.0018)
 	_text(board, TIP, 46, Fx.MUTED, Vector3(0, -0.95, 0), 0.0018)

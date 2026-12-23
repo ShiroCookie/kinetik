@@ -135,6 +135,12 @@ SteamVR rechnet Spiele auf der Frame standardmäßig mit 1728×1728 Pixeln je Au
 Auf der Steam Frame misst **Treiber → Testen**, ob der Grafiktreiber in Kacheln schneller zeichnet,
 und merkt sich die bessere Art. Das Spiel startet dafür ein- oder zweimal neu.
 
+**Messlauf → Starten** zeigt eine Minute lang immer dieselben Szenen (Berge, Stadt, Weltall, Finale),
+die sich selbst spielen. Danach steht je Szene da, wie lange Grafikchip, Prozessor und Skripte
+brauchen und wie oft es ruckelt, dazu der Vergleich mit dem letzten Lauf. Die letzten zehn Läufe
+liegen als `messlauf.txt` im Benutzerordner. Vergleiche nur Läufe mit gleichem Leistungsprofil in
+SteamVR: Taktet der Chip niedriger, dauert dasselbe Bild länger.
+
 Auf dem PC lassen „Schön“ und „Ausgewogen“ die Auflösung bei SteamVR. „Sparsam“ bittet
 das Headset zusätzlich um niedrigere Taktraten, falls es das unterstützt. Den Verbrauch in
 Watt zeigt SteamVR an: im Schnellzugriff unter **Leistung** → VR-Einstellungen →
@@ -188,6 +194,7 @@ scripts/punch_button.gd Menü-Button zum Draufschlagen
 scripts/panel_button.gd Flacher Button auf einer Tafel, nur per Strahl
 scripts/lang.gd         Englische Texte
 scripts/coach.gd        Ansagen
+scripts/benchmark.gd    Messlauf: feste Szenen, Messwerte, Ergebnisseite (Start auch mit `-- --messlauf`)
 scripts/panel_slider.gd Schieberegler auf einer Tafel
 scripts/pointer.gd      Strahl vom Controller zum Menü
 shaders/                Materialien, Barrieren und Bodenraster
