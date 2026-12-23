@@ -240,8 +240,9 @@ func _build_sky() -> void:
 	var dome := SphereMesh.new()
 	dome.radius = 120.0
 	dome.height = 240.0
-	dome.radial_segments = 32
-	dome.rings = 16
+	# Fine enough for the soft colours, and a row of vertices on the horizon.
+	dome.radial_segments = 128
+	dome.rings = 95
 	_sky = _shader("res://shaders/sky_dome.gdshader")
 	# Floor and sky are drawn last: no work for pixels that something hides.
 	_sky.render_priority = 100

@@ -192,6 +192,8 @@ func apply_foveation() -> void:
 func graphics_info() -> String:
 	var hz := Engine.physics_ticks_per_second
 	var info := tr("GPU %.1f ms von %.1f") % [RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 1000.0 / hz]
+	# Which driver it is matters for the speed: "Turnip" is the open one for Adreno.
+	info += " · " + RenderingServer.get_video_adapter_name()
 	if desktop or autotest:
 		return info
 	info += " · %d × %d · %d Hz\n" % [xr_interface.get_render_target_size().x, xr_interface.get_render_target_size().y, hz]

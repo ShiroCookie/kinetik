@@ -15,6 +15,8 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 ![Auswahl von Handschuhen, Orbs und Hindernissen](docs/aussehen.png)
 ![Mix-Modus](docs/mix.png)
 ![Kombinationen](docs/kombis.png)
+![Finale am Rundenende](docs/finale.png)
+![Cool-down](docs/cooldown.png)
 ![Arena Stadt](docs/stadt.png)
 ![Arena Weltall](docs/weltall.png)
 ![Songauswahl](docs/songauswahl.png)

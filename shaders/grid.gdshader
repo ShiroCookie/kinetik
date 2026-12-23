@@ -23,12 +23,22 @@ void fragment() {
 	vec2 w = max(vec2(line_width), fw);
 	vec2 l = (1.0 - smoothstep(w - fw, w + fw, cell)) * clamp(line_width / fw * 1.5, 0.0, 1.0);
 	float line = max(l.x, l.y);
-	float glow = exp(-min(cell.x, cell.y) * 14.0) * 0.10;
-	float ring = exp(-abs(length(world_pos.xz) - (1.0 - pulse) * 14.0) * 1.2) * pulse;
+	// Falls off like exp(-14x), but much cheaper.
+	float g = max(1.0 - min(cell.x, cell.y) * 3.5, 0.0);
+	g *= g;
+	float glow = g * g * 0.10;
+	float ring = 0.0;
+	if (pulse > 0.02) {
+		ring = exp(-abs(length(world_pos.xz) - (1.0 - pulse) * 14.0) * 1.2) * pulse;
+	}
 
-	vec3 v = normalize(world_pos - CAMERA_POSITION_WORLD);
-	float az = v.x / max(-v.z, 0.05);
-	float streak = v.z < 0.0 ? exp(-az * az * 22.0) * exp(v.y * 4.5) : 0.0;
+	vec3 v = world_pos - CAMERA_POSITION_WORLD;
+	float streak = 0.0;
+	// Only the strip ahead, further out it is invisible anyway.
+	if (v.z < 0.0 && abs(v.x) < -v.z * 0.5) {
+		float az = v.x / v.z;
+		streak = exp(v.y * inversesqrt(dot(v, v)) * 4.5 - az * az * 22.0);
+	}
 
 	ALBEDO = base_color.rgb
 			+ line_color.rgb * (line * (0.55 + pulse * 0.5) + glow * (1.0 + pulse) + ring * 0.25)
