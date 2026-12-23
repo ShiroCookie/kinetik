@@ -442,9 +442,16 @@ func _build_settings() -> void:
 	_choices(t, 0, "Grafik", Settings.PRESETS.keys().map(func(id): return [id, id]), set.preset, func(v):
 		set.use_preset(v)
 		main.apply_graphics())
+	if main.driver.available():
+		_choices(t, 4, "Treiber", [["Normal", false], ["Testen", true]], func(): return set.tiles, func(v):
+			if v:
+				main.driver.start_test()
+			else:
+				main.driver.turn_off())
 	_text(t, "Schön: glatte Kanten und 90 Hz, braucht am meisten Strom.\nAusgewogen: genauso scharf, etwas gröbere Kanten, 72 Hz.\nSparsam: weniger Pixel, die SteamVR hochrechnet, und\nam Rand des Blickfelds gröber.",
-		46, Fx.TEXT, Vector3(0, 0.12, 0), 0.0018)
-	_text(t, "Alles einzeln: siehe Grafik. Den Verbrauch in Watt zeigt\ndie Leistungsanzeige von SteamVR.", 46, Fx.MUTED, Vector3(0, -0.34, 0), 0.0018)
+		46, Fx.TEXT, Vector3(0, 0.09, 0), 0.0018)
+	if not main.driver.available():
+		_text(t, "Alles einzeln: siehe Grafik. Den Verbrauch in Watt zeigt\ndie Leistungsanzeige von SteamVR.", 46, Fx.MUTED, Vector3(0, -0.34, 0), 0.0018)
 
 	_note = _text(board, "", 46, Fx.TEXT, Vector3(0, -0.66, 0), 0.0018)
 	_text(board, TIP, 46, Fx.MUTED, Vector3(0, -0.95, 0), 0.0018)

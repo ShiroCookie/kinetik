@@ -40,6 +40,7 @@ var controllers := {}
 var aims := {}
 var pointers := {}
 var menus: Menus
+var driver: DriverTune
 var settings := Settings.new()
 var version := {"build": 0, "commit": "dev"}
 var _update_url := ""
@@ -125,10 +126,19 @@ func _ready() -> void:
 	menu_music = AudioStreamPlayer.new()
 	menu_music.bus = &"Music"
 	add_child(menu_music)
+	driver = DriverTune.new()
+	add_child(driver)
+	driver.setup(self)
+	var again := driver.boot()
 	menus = Menus.new()
 	add_child(menus)
 	menus.setup(self)
 	open_page("main")
+	if driver.testing():
+		open_page("settings")
+		menus.show_tab("Akku")
+	if again:
+		return
 	_load_version()
 	_check_update()
 	if shot_dir != "":
@@ -194,6 +204,8 @@ func graphics_info() -> String:
 	var info := tr("GPU %.1f ms von %.1f") % [RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 1000.0 / hz]
 	# Which driver it is matters for the speed: "Turnip" is the open one for Adreno.
 	info += " · " + RenderingServer.get_video_adapter_name()
+	if driver.result() != "":
+		info = driver.result() + "\n" + info
 	if desktop or autotest:
 		return info
 	info += " · %d × %d · %d Hz\n" % [xr_interface.get_render_target_size().x, xr_interface.get_render_target_size().y, hz]
@@ -776,6 +788,10 @@ func _test_presets() -> void:
 	fine = fine and s.smoothing == 2 and s.resolution == 2592 and s.foveation == 1 and s.refresh == 90
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(s.path))
 	print("TEST presets ok=", fine)
+	# Restarts for the driver: never in circles, and off after a crash.
+	print("TEST driver ok=", DriverTune.decide(false, 0.0, false, false) == "" and DriverTune.decide(true, 0.0, true, false) == "tiles"
+		and DriverTune.decide(true, 0.0, false, false) == "off" and DriverTune.decide(false, 3.0, false, false) == "off"
+		and DriverTune.decide(false, 3.0, false, true) == "measure" and DriverTune.decide(true, 0.0, false, true) == "")
 
 
 ## Autotest: nothing on the menu pages may stay German.
@@ -1331,7 +1347,5 @@ func start_update() -> void:
 			return
 		menus.update_label.text = "Update installiert, starte neu …"
 		print("Kinetik: Update installiert, starte neu")
-		# Wait briefly so this process has released its VR session first.
-		OS.create_process("/bin/sh", PackedStringArray(["-c", "sleep 2; exec \"$0\" \"$@\"", exe]) + OS.get_cmdline_args())
-		get_tree().quit())
+		DriverTune.relaunch("unset %s; " % DriverTune.MARK + ("unset %s; " % DriverTune.VAR if OS.get_environment(DriverTune.MARK) != "" else ""), exe))
 	_update_http.request(_update_url, ["User-Agent: kinetik-game"])

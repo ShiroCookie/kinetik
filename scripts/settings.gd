@@ -68,6 +68,12 @@ var resolution := 0
 var smoothing := 2
 ## Wanted refresh rate in Hz.
 var refresh := 72 if OS.has_feature("arm64") else 90
+## Drawing in tiles, see DriverTune: on, known to work, time of the normal mode
+## while a test is running, and the times of the last test.
+var tiles := false
+var tiles_sure := false
+var tiles_test := 0.0
+var tiles_result: Array = []
 var path := PATH
 
 
@@ -104,6 +110,10 @@ func load_file(p_path := PATH) -> void:
 		# Older versions saved 4 as "smoothing" for everyone, chosen or not. That
 		# entry no longer counts, so everybody starts with 2 once.
 		smoothing = 4 if int(d.get("msaa", smoothing)) == 4 else 2
+		tiles = bool(d.get("tiles", false))
+		tiles_sure = bool(d.get("tiles_sure", false))
+		tiles_test = float(d.get("tiles_test", 0.0))
+		tiles_result = d.get("tiles_result", []) if d.get("tiles_result") is Array else []
 		refresh = 90 if int(d.get("refresh", refresh)) > 72 else 72
 
 
@@ -152,7 +162,8 @@ func save() -> void:
 			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "lengths": lengths,
 			"combos": combos, "world": world, "language": language, "coach": coach, "voice": voice,
 			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses_wanted": poses, "foveation": foveation,
-			"resolution": resolution, "msaa": smoothing, "refresh": refresh}, " "))
+			"resolution": resolution, "msaa": smoothing, "refresh": refresh,
+			"tiles": tiles, "tiles_sure": tiles_sure, "tiles_test": tiles_test, "tiles_result": tiles_result}, " "))
 
 
 ## Creates the audio buses once: Music and Sfx, both through a limiter so loud

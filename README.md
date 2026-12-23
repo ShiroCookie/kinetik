@@ -131,6 +131,9 @@ SteamVR rechnet Spiele auf der Frame standardmäßig mit 1728×1728 Pixeln je Au
 | Ausgewogen | 100 % | 2× | aus | 72 Hz |
 | Sparsam | 80 % | 2× | mittel | 72 Hz |
 
+Auf der Steam Frame misst **Treiber → Testen**, ob der Grafiktreiber in Kacheln schneller zeichnet,
+und merkt sich die bessere Art. Das Spiel startet dafür ein- oder zweimal neu.
+
 Auf dem PC lassen „Schön“ und „Ausgewogen“ die Auflösung bei SteamVR. „Sparsam“ bittet
 das Headset zusätzlich um niedrigere Taktraten, falls es das unterstützt. Den Verbrauch in
 Watt zeigt SteamVR an: im Schnellzugriff unter **Leistung** → VR-Einstellungen →
