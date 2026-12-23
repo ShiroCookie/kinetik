@@ -22,6 +22,8 @@ var targets: Array[Target] = []
 var obstacles: Array[Obstacle] = []
 var guards: Array[Guard] = []
 var poses: Array[PoseWall] = []
+## The rope to weave under, see Extras.
+var weave: Weave
 var music: AudioStreamPlayer
 var hud: Hud
 var next_label: Label3D
@@ -79,6 +81,10 @@ var stats := {
 	"combos_ok": 0,
 	"finales_ok": 0,
 	"finale_hits": 0,
+	"powers": 0,
+	"powers_ok": 0,
+	"weaves": 0,
+	"weaves_ok": 0,
 	"top_speed": 0.0,
 	"kcal": 0.0,
 	"seconds": 0.0,
@@ -139,6 +145,9 @@ func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info
 	big = Fx.label("", 160, Fx.TEXT, 0.003)
 	big.position = Vector3(0, h * 0.95, -3.0)
 	add_child(big)
+	weave = Weave.new()
+	add_child(weave)
+	weave.setup(self)
 	var first := FirstLook.new()
 	add_child(first)
 	first.setup(mode, h)
@@ -175,6 +184,7 @@ func set_paused(p: bool) -> void:
 	if finale:
 		# The orb is so close that it would cover the menu.
 		finale.visible = finale.active and not p
+	weave.visible = weave.active and not p
 	for n in targets:
 		n.process_mode = Node.PROCESS_MODE_DISABLED if p else Node.PROCESS_MODE_INHERIT
 
@@ -194,6 +204,7 @@ func _process(delta: float) -> void:
 	_update_obstacles()
 	_update_guards()
 	_update_poses()
+	weave.update(delta)
 	if calm:
 		calm.update(delta)
 	if finale:
@@ -278,6 +289,8 @@ func _set_level(to: int) -> void:
 	# it is, from there on the other map takes over.
 	var bar := 240.0 / float(map["bpm"])
 	var switch_at := ceilf((song_time + approach) / bar + 0.01) * bar - 0.001
+	if Extras.weaving_at(events, switch_at, bar):
+		switch_at += bar
 	var kept := events.filter(func(e): return e["t"] < switch_at)
 	events = kept + (_maps[to] as Array).filter(func(e): return e["t"] >= switch_at)
 	var up := to > level
@@ -320,7 +333,7 @@ func _spawn() -> void:
 			poses.append(p)
 		elif e["type"] == "punch":
 			stats["punches"] += 1
-			var target := Target.new()
+			var target: Target = _power_target() if e.has("power") else Target.new()
 			target.setup(e["hand"], e["kind"], t)
 			target.group = e.get("group", -1)
 			if target.group >= 0 and not _groups.has(target.group):
@@ -333,6 +346,8 @@ func _spawn() -> void:
 			targets.append(target)
 		elif e["type"] == "call":
 			_call_combo(e["combo"])
+		elif e["type"] == "weave":
+			weave.begin(e)
 		elif calm and e["type"] in Calm.TYPES:
 			calm.spawn(e)
 		else:
@@ -341,6 +356,15 @@ func _spawn() -> void:
 			o.setup(e["type"], e.get("side", "L"), t, h * 0.8 + float(e.get("y", 0.0)))
 			add_child(o)
 			obstacles.append(o)
+
+
+func _power_target() -> PowerTarget:
+	stats["powers"] += 1
+	if stats["powers"] == 1:
+		Extras.explain(self, "KRAFTSCHLAG", "Ausholen und einmal richtig fest", Fx.WARN, approach - 0.2)
+	var target := PowerTarget.new()
+	target.need = PowerTarget.NEED[level - 1]
+	return target
 
 
 func _call_combo(id: int) -> void:
@@ -389,7 +413,7 @@ func _update_targets() -> void:
 			continue
 		var hit := false
 		for hand in main.hands.values():
-			if _try_hit(target, hand):
+			if (target as PowerTarget).try_hit(self, hand) if target is PowerTarget else _try_hit(target, hand):
 				hit = true
 				break
 		if hit:
@@ -618,6 +642,7 @@ func _autoplay() -> void:
 	for p in poses:
 		if absf(p.hit_time - song_time) < 0.15:
 			want_head = p.safe_head(want_head.z)
+	want_head = weave.safe_head(want_head)
 	head.position = want_head
 	for hand: Hand in main.hands.values():
 		var rest := Vector3(-0.2 if hand.side == "L" else 0.2, h * 0.75, -0.25)
@@ -639,5 +664,5 @@ func _autoplay() -> void:
 			if target.hand != hand.side or dt > 0.2 or dt < -0.05:
 				continue
 			var start := target.base - target.wanted_direction() * 0.45
-			hand.position = start.lerp(target.base, (0.12 - dt) / 0.12) if dt < 0.12 else rest.lerp(start, (0.2 - dt) / 0.08)
+			hand.position = start.lerp(target.base, 1.0 - dt / target.swing) if dt < target.swing else rest.lerp(start, (0.2 - dt) / (0.2 - target.swing))
 			break

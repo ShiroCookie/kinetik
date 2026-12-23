@@ -65,7 +65,7 @@ const GUARD_EVERY := 8
 const POSE_EVERY := 4
 
 
-## without: parts to leave out: "dodging", "squats", "guards", "poses".
+## without: parts to leave out: "dodging", "squats", "guards", "poses", "power", "weave".
 static func generate(track: Dictionary, mode: String, intensity: int, seed: int, modifier := "", without: Array = []) -> Array:
 	if mode in ["warmup", "cooldown"]:
 		return CalmMap.generate(track, mode, seed, without)
@@ -77,6 +77,7 @@ static func generate(track: Dictionary, mode: String, intensity: int, seed: int,
 	var wall_side := "L"
 	var poses := not "poses" in without
 	var squats := not "squats" in without
+	var extras := Extras.plan(track, mode, seed, without)
 	for section in track["sections"]:
 		var energy := int(section["energy"])
 		for i in int(section["bars"]):
@@ -86,6 +87,9 @@ static func generate(track: Dictionary, mode: String, intensity: int, seed: int,
 			rng.seed = hash([seed, bar])
 			# Leave the first two bars empty to get ready.
 			if bar <= 2:
+				continue
+			if extras.has(bar):
+				Extras.add_bar(events, extras[bar], t0, beat, intensity)
 				continue
 			var phrase_dodge := not "dodging" in without and (mode == "ausweichen" or (mode == "mix" and (bar / 4) % 2 == 1))
 			match mode:
@@ -117,14 +121,17 @@ static func _thin_out(events: Array, intensity: int) -> Array:
 	var out: Array = []
 	var last := {"L": -9.0, "R": -9.0}
 	var times: Array[float] = []
+	var fixed := events.filter(func(e): return e.has("fixed"))
 	for e in events:
 		if e["type"] == "punch" and not e.has("group"):
 			var t: float = e["t"]
 			var double := not times.is_empty() and t - times[-1] < 0.01
-			if intensity == 1 and not double:
+			if intensity == 1 and not double and not e.has("fixed"):
 				# Easy keeps few punches, so the hands take turns. Otherwise only
 				# every second beat would be left, always for the same hand.
 				e["hand"] = "R" if float(last["L"]) > float(last["R"]) else "L"
+			if Extras.in_the_way(e, fixed, GAP[intensity], GAP_HAND[intensity]):
+				continue
 			if t - float(last[e["hand"]]) < GAP_HAND[intensity] - 0.01:
 				continue
 			if not double:
@@ -155,7 +162,7 @@ static func _modify(events: Array, modifier: String) -> void:
 		if e["type"] == "punch" and e["kind"] == "jab":
 			if modifier == "haken":
 				e["kind"] = "hook"
-			elif modifier == "doppelt":
+			elif modifier == "doppelt" and not e.has("fixed"):
 				extra.append(_punch(e["t"], "R" if e["hand"] == "L" else "L", "jab", e["y"]))
 		elif e["type"] == "wall" and modifier == "kniebeugen":
 			e["type"] = "bar"

@@ -38,6 +38,9 @@ var weight := 75
 var dodging := true
 var squats := true
 var guards := true
+## Hard punches at armoured targets and weaving under a rope, see Extras.
+var power := true
+var weave := true
 ## Length of the three trainings on the main page, see LENGTHS.
 var lengths := 1
 ## Combination blocks in the trainings.
@@ -92,6 +95,8 @@ func load_file(p_path := PATH) -> void:
 		dodging = bool(d.get("dodging", dodging))
 		squats = bool(d.get("squats", squats))
 		guards = bool(d.get("guards", guards))
+		power = bool(d.get("power", power))
+		weave = bool(d.get("weave", weave))
 		lengths = clampi(int(d.get("lengths", lengths)), 0, LENGTHS.size() - 1)
 		combos = bool(d.get("combos", combos))
 		language = _choice(d, "language", language, Lang.NAMES)
@@ -143,7 +148,7 @@ static func _choice(d: Dictionary, key: String, default: String, options: Dictio
 ## What to leave out of the beat maps, see MapGen.generate().
 func without() -> Array[String]:
 	var out: Array[String] = []
-	for part: String in ["dodging", "squats", "guards", "poses"]:
+	for part: String in ["dodging", "squats", "guards", "poses", "power", "weave"]:
 		if not get(part):
 			out.append(part)
 	return out
@@ -160,7 +165,7 @@ func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height,
-			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "lengths": lengths,
+			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "power": power, "weave": weave, "lengths": lengths,
 			"combos": combos, "world": world, "language": language, "coach": coach, "voice": voice,
 			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses_wanted": poses, "foveation": foveation,
 			"resolution": resolution, "msaa": smoothing, "refresh": refresh,

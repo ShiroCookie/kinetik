@@ -17,6 +17,8 @@ var remaining := 9.0
 var color := Fx.LEFT
 ## Number of the combination this punch belongs to, -1 = none.
 var group := -1
+## Seconds the autopilot swings: shorter is harder.
+var swing := 0.12
 var _trail: Array[Node3D] = []
 var _phase := 0.0
 

@@ -1112,6 +1112,8 @@ func _shots() -> void:
 		["deckung", "neon_puls", "rhythmus", -2.0],
 		["aussehen", "page", "look", 0.0],
 		["posen", "tiefgang", "posen", -3.0],
+		["kraftschlag", "hochspannung", "rhythmus", -4.0],
+		["pendeln", "tiefgang", "ausweichen", -5.0],
 		["hindernisse", "gallery", "obstacles", 0.0],
 		["finale_anflug", "neon_puls", "rhythmus", -6.6, "end"],
 		["finale", "neon_puls", "rhythmus", -3.0, "end"],
@@ -1224,8 +1226,10 @@ func _shots() -> void:
 	elif when < 0.0:
 		# Just before the first tilted barrier or shock wave reaches the player.
 		for e in game.events:
-			if e["type"] == {-1.0: "slant", -2.0: "guard", -3.0: "pose"}[when]:
-				when = float(e["t"]) - 0.45
+			var what: String = {-1.0: "slant", -2.0: "guard", -3.0: "pose", -4.0: "power", -5.0: "weave"}[when]
+			if e["type"] == what or e.has(what):
+				# The rope first brings a punch, then the way to the other side.
+				when = float(e["t"]) + (1.2 * float(e["beat"]) if what == "weave" else (-0.17 if what == "power" else -0.45))
 				break
 	if game.song_time >= when and not _shooting:
 		_save_shot(step[0])

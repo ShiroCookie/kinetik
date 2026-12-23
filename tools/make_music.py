@@ -538,6 +538,47 @@ def make_sfx_finale():
     out("finale_chord", buf / np.max(np.abs(buf)) * np.clip((2.6 - t) / 0.5, 0, 1)[:, None] * 0.7)
 
 
+def make_sfx_extras():
+    """The armoured target, burst or only cracked, and the head under the rope."""
+    rng = np.random.default_rng(33)
+    out = lambda name, data: write_wav(os.path.join(ROOT, "sfx", name + ".wav"), data)
+
+    def clang(t, freqs, decay):
+        """Struck metal: tones that do not belong together, the high ones fade first."""
+        return sum(np.sin(2 * np.pi * f * t + k) * np.exp(-t * decay * (1 + 0.5 * k)) / (1 + 0.4 * k) for k, f in enumerate(freqs))
+
+    # Burst: a deep blow with overtones, breaking metal and plates that rattle away.
+    t = times(1.1)
+    n = len(t)
+    ph = 2 * np.pi * np.cumsum(58 + 150 * np.exp(-t * 22)) / SR
+    body = np.tanh((np.sin(ph) + 0.5 * np.sin(2 * ph) + 0.3 * np.sin(3 * ph)) * 1.6) * np.exp(-t * 7)
+    blast = band_noise(rng, n, 220, 1500) * np.exp(-t * 16)
+    smack = band_noise(rng, n, 1500, 5500) * np.exp(-t * 55)
+    metal = clang(t, (311, 467, 743, 1129, 1693), 9) * 0.22
+    rattle = np.zeros(n)
+    for at in np.sort(rng.uniform(0.07, 0.6, 9)):
+        k = int(at * SR)
+        ts = t[: n - k]
+        rattle[k:] += clang(ts, rng.uniform(700, 3200, 3), 40) * rng.uniform(0.1, 0.26) * (1 - at)
+    burst = np.tanh((body * 1.0 + blast * 0.9 + smack * 0.8 + metal + rattle * 0.6) * 1.25)
+    out("power_burst", burst * np.minimum(1, t / 0.0012) * np.clip((1.1 - t) / 0.25, 0, 1) * 0.85)
+
+    # Crack: a dull knock on metal, much smaller.
+    t = times(0.45)
+    n = len(t)
+    knock = band_noise(rng, n, 220, 800) * np.exp(-t * 34)
+    dent = np.sin(2 * np.pi * np.cumsum(120 * (1 + 1.2 * np.exp(-t * 45))) / SR) * np.exp(-t * 24)
+    crack = np.tanh((knock + dent * 0.6 + clang(t, (283, 431, 677), 17) * 0.3) * 1.1)
+    out("power_crack", crack * np.minimum(1, t / 0.0012) * np.clip((0.45 - t) / 0.1, 0, 1) * 0.7)
+
+    # Air rushing past: rises and falls.
+    t = times(0.34)
+    n = len(t)
+    x = t / 0.34
+    air = band_noise(rng, n, 500, 1400) * (1 - x) + band_noise(rng, n, 1400, 3600) * x
+    out("swish", air * np.sin(np.pi * x) ** 2 * 0.5)
+
+
 def make_menu_music():
     """A calm loop for the menu. The tail wraps around, so the loop is seamless."""
     beat = 60.0 / 84
@@ -618,6 +659,7 @@ def main():
         make_sfx()
         make_sfx_jingles()
         make_sfx_finale()
+        make_sfx_extras()
 
 
 if __name__ == "__main__":
@@ -625,5 +667,6 @@ if __name__ == "__main__":
         make_sfx()
         make_sfx_jingles()
         make_sfx_finale()
+        make_sfx_extras()
     else:
         main()

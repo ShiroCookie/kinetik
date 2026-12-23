@@ -29,7 +29,8 @@ func setup(track: Dictionary, latency: float) -> void:
 	_beat = 60.0 / float(track["bpm"])
 	_latency = latency
 	for id: String in ["punch_1", "punch_2", "punch_3", "punch_4", "punch_soft", "tone", "guard", "bump", "tick", "go",
-			"finale_rise", "finale_hit_1", "finale_hit_2", "finale_boom", "finale_chord"]:
+			"finale_rise", "finale_hit_1", "finale_hit_2", "finale_boom", "finale_chord",
+			"power_burst", "power_crack", "swish"]:
 		_samples[id] = load(PATH % id)
 	for bus: StringName in [&"Sfx", &"SfxL", &"SfxR"]:
 		var p := AudioStreamPlayer.new()
@@ -98,6 +99,16 @@ func countdown(go: bool) -> void:
 	if shift > 6:
 		shift -= 12
 	_play("go" if go else "tick", -8.0, pow(2.0, shift / 12.0))
+
+
+## A hard punch at an armoured target: it bursts or only cracks.
+func power(burst: bool, side: String) -> void:
+	_play("power_burst" if burst else "power_crack", -1.0 if burst else -5.0, randf_range(0.97, 1.03), &"SfxL" if side == "L" else &"SfxR")
+
+
+## The head slips under the rope.
+func swish() -> void:
+	_play("swish", -7.0, randf_range(0.94, 1.06))
 
 
 ## The big orb comes. It lands after so many seconds.

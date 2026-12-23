@@ -36,7 +36,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Trainingsplan:** 12 Trainings über vier Wochen, im Wechsel Arme, Beine und alles. Sie werden länger und am Ende schwerer. Der Plan rückt nur weiter, wenn du das Training zu Ende machst.
 - **Ansagen:** Eine Stimme nennt Blöcke, Kombinationen und Meilensteine, auf Englisch oder Deutsch, abschaltbar.
 - **Sprache:** Menüs und Texte auf Deutsch oder Englisch.
-- **Inhalt wählbar:** Ausweichen, Kniebeugen, Posen, Deckung und Kombis lassen sich einzeln abschalten. Ohne Kniebeugen kommen statt der Balken Wände, ohne Ausweichen und Posen arbeiten nur die Arme.
+- **Inhalt wählbar:** Ausweichen, Kniebeugen, Pendeln, Posen, Deckung, Kraftschlag und Kombis lassen sich einzeln abschalten. Ohne Kniebeugen kommen statt der Balken Wände und kein Pendeln, ohne Ausweichen und Posen arbeiten nur die Arme.
 - **Kalorien** werden aus Körpergewicht, Handbewegung und Kniebeugen geschätzt.
 - **Freies Spiel:** Song, Modus und Stufe frei wählbar, mit Hörprobe und eigenem Rekord je Kombination.
 - **Tages-Challenge:** Jeden Tag ein anderer Song mit einer Besonderheit (Haken-Tag, Beine-Tag, Blitz, Doppelschlag). Sie ist den ganzen Tag gleich, damit du deinen Bestwert schlagen kannst.
@@ -56,6 +56,8 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Trefferklang:** Ein trockener Schlag, dazu bei sauberen Treffern leise ein Ton aus dem laufenden Akkord, genau auf dem Takt.
 - **Ausweichen:** Kniebeugen unter Balken, seitlich an Wänden vorbei, unter schrägen Barrieren zur hohen Seite ducken. Hier zählt nur der Kopf, auch im Look „Posen-Wand“.
 - **Deckung:** Bei einer grünen Druckwelle beide Fäuste vors Gesicht halten.
+- **Kraftschlag:** Alle 8 bis 12 Takte kommt in vollen Songteilen ein einzelnes, gepanzertes Ziel mit zwei Schlägen Pause davor und danach. Holst du aus und triffst hart genug (je nach Stufe 11 bis 16 km/h), platzt es. War es zu schwach, bekommt die Panzerung Risse und zählt trotzdem als Treffer. Noch härter zu schlagen bringt nichts, das schont die Ellenbogen. Die Hände wechseln sich ab.
+- **Pendeln:** Beim Ausweichen und im Mix läuft manchmal zwei Takte lang ein leuchtendes Seil durch die Mitte. Du tauchst im Takt darunter durch von Seite zu Seite und schlägst außen einmal locker. Geprüft wird nur der Kopf: Es reicht, die Augen in der Mitte unter das Seil zu bringen, etwa ein Zehntel der Körpergröße tiefer.
 - **Finale:** Am Ende jeder Runde landet ein großer Orb vor dir. Du hämmerst mit beiden Fäusten darauf ein, er bekommt mit jedem Treffer mehr Risse und platzt mit dem letzten Schlag oder dem letzten Takt. Verlieren kannst du dabei nichts, Treffer geben Extrapunkte. Nach der letzten Runde fällt es größer aus. Aufwärmen und Cool-down enden ruhig.
 - **Auswertung:** Rang von S bis D, härtester Schlag in km/h und Rekorde.
 - **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Statt der Berge gibt es auch eine Stadt und das Weltall mit Planet und Asteroiden. Voreingestellt wechselt die Umgebung mit dem Modus, in den Einstellungen kannst du eine fest wählen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
@@ -176,6 +178,9 @@ scripts/map_gen.gd      Erzeugt Beat-Maps je Modus und Intensität
 scripts/stats_store.gd  Statistik: Sitzungen, Serie, Wochenziel, 7-Tage-Verlauf
 scripts/skins.gd        Auswahl an Handschuhen, Orbs und Hindernissen samt Materialien
 scripts/target.gd       Ziel mit Trefferseite
+scripts/extras.gd       Wann Kraftschlag und Pendeln kommen
+scripts/power_target.gd Gepanzertes Ziel für den Kraftschlag
+scripts/weave.gd        Seil zum Pendeln
 scripts/pose_wall.gd    Posen-Wand: Liste der Posen und Prüfung von Kopf und Fäusten
 scripts/obstacle.gd     Balken, schräge Barrieren und Wände
 scripts/strike.gd       Trefferprüfung: Kontakt, Richtung und Tempo der Faust
@@ -227,7 +232,8 @@ godot --headless --xr-mode off --fixed-fps 120 --audio-driver Dummy -- --autotes
 ### Schlagtest
 `godot --headless --xr-mode off -s tools/punch_test.gd` simuliert Geraden, Haken,
 Aufwärtshaken und Bewegungen in der Deckung mit Tracking-Rauschen und prüft, ob die
-Treffererkennung richtig entscheidet.
+Treffererkennung richtig entscheidet. Dazu kommen der Kraftschlag (hart, zu schwach, falsche
+Hand), das Pendeln für kleine und große Menschen und die Abstände in allen Beat-Maps.
 
 ### Aufwärm- und Cool-down-Test
 `godot --headless --xr-mode off -s tools/calm_test.gd` erzeugt viele Aufwärm- und

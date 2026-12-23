@@ -401,8 +401,8 @@ func _build_settings() -> void:
 		func(): return set.lengths, func(v):
 			set.lengths = v
 			_refresh_lengths())
-	_switches(t, 2, "Inhalt", [["Ausweichen", "dodging"], ["Kniebeugen", "squats"]])
-	_switches(t, 3, "", [["Posen", "poses"], ["Deckung", "guards"]])
+	_switches(t, 2, "", [["Ausweichen", "dodging"], ["Kniebeugen", "squats"], ["Pendeln", "weave"]])
+	_switches(t, 3, "", [["Posen", "poses"], ["Deckung", "guards"], ["Kraftschlag", "power"]])
 	_switches(t, 4, "Verlauf", [["Passt sich an", "adaptive"], ["Kombis", "combos"]])
 
 	t = _tab_nodes["Ton"]
@@ -522,12 +522,15 @@ func _choices(parent: Node3D, row: int, text: String, options: Array, read: Call
 		_updaters.append(func(): b.selected = read.call() == value)
 
 
-## A row of on/off buttons. options: [[text, name of the setting], …].
+## A row of on/off buttons. options: [[text, name of the setting], …]. Three
+## need the whole width, so there is no room for a name.
 func _switches(parent: Node3D, row: int, text: String, options: Array) -> void:
 	_row_name(parent, row, text)
+	var left := -1.38 if options.size() > 2 else -0.52
+	var w := (1.4 - left) / options.size()
 	for i in options.size():
 		var key: String = options[i][1]
-		var b := _chip(parent, "", Vector2(0.91, 0.17), Fx.WARN, Vector2(-0.04 + i * 0.96, ROWS[row]), func(): _change(func(): main.settings.set(key, not main.settings.get(key))))
+		var b := _chip(parent, "", Vector2(w - 0.05, 0.17), Fx.WARN, Vector2(left + (i + 0.5) * w, ROWS[row]), func(): _change(func(): main.settings.set(key, not main.settings.get(key))))
 		_updaters.append(func():
 			b.selected = main.settings.get(key)
 			b.set_text("%s: %s" % [tr(options[i][0]), tr("An") if b.selected else tr("Aus")]))

@@ -27,6 +27,13 @@ func setup(mode: String, h: float) -> void:
 		var g := Guard.new()
 		g.setup(0.0, h)
 		parts.append(g)
+		for hand: String in ["L", "R"]:
+			var t := PowerTarget.new()
+			t.setup(hand, "hook", 0.0)
+			parts.append(t)
+		var w := Weave.new()
+		w.build(h)
+		parts.append(w)
 	for p in parts:
 		add_child(p)
 	if parts[0] is Target:
@@ -34,7 +41,8 @@ func setup(mode: String, h: float) -> void:
 	# These place themselves in the world, so they are not scaled.
 	Fx.shatter(self, PLACE, Fx.LEFT, Vector3.FORWARD, 0.2)
 	var words := ""
-	for w: String in ["PERFEKT", "GUT", "ANDERE HAND", "GERADE!", "VON DER SEITE!", "VON UNTEN!"]:
+	for w: String in ["PERFEKT", "GUT", "ANDERE HAND", "GERADE!", "VON DER SEITE!", "VON UNTEN!", "WUMMS!", "MEHR SCHWUNG!", "TIEFER!",
+			"UNTER DEM SEIL DURCH!", "KRAFTSCHLAG", "PENDELN", "Ausholen und einmal richtig fest", "Unter dem Seil von Seite zu Seite"]:
 		words += tr(w)
 	for size: int in [72, 100, 150]:
 		var l := Fx.label(words + "×+0123456789 km/h", size, Fx.TEXT, 0.001)
