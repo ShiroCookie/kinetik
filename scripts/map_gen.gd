@@ -121,6 +121,10 @@ static func _thin_out(events: Array, intensity: int) -> Array:
 		if e["type"] == "punch" and not e.has("group"):
 			var t: float = e["t"]
 			var double := not times.is_empty() and t - times[-1] < 0.01
+			if intensity == 1 and not double:
+				# Easy keeps few punches, so the hands take turns. Otherwise only
+				# every second beat would be left, always for the same hand.
+				e["hand"] = "R" if float(last["L"]) > float(last["R"]) else "L"
 			if t - float(last[e["hand"]]) < GAP_HAND[intensity] - 0.01:
 				continue
 			if not double:

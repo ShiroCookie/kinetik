@@ -727,6 +727,19 @@ func _test_menus() -> void:
 			for e in MapGen.generate(tracks[1], m, l, 7, "", ["dodging", "poses"]):
 				clean = clean and not e["type"] in ["bar", "slant", "wall"]
 	print("TEST without ok=", clean)
+	# Both hands get about the same to do, in every song at every level.
+	var fair := true
+	for track: Dictionary in _tracks_with_role("main"):
+		for m: String in ["rhythmus", "ausweichen", "mix"]:
+			for l in [1, 2, 3, 4]:
+				var n := {"L": 0, "R": 0}
+				for e in MapGen.generate(track, m, l, 7):
+					if e["type"] == "punch":
+						n[e["hand"]] += 1
+				if mini(n["L"], n["R"]) < maxi(n["L"], n["R"]) * 0.5:
+					fair = false
+					print("  one-sided: ", track["title"], " ", m, " ", l, " ", n)
+	print("TEST hands ok=", fair)
 	# Every training of the plan has the right length and content.
 	var planned := true
 	for step in PLAN.size():

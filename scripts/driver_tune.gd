@@ -25,6 +25,8 @@ var message := ""
 var _time := -1.0
 var _samples: Array[float] = []
 var _alive := 0.0
+## The picture really reached the headset.
+var _seen := false
 ## Tests on other hardware: pretend that the driver fits.
 var _fake := false
 
@@ -109,11 +111,24 @@ func turn_off() -> void:
 		restart(false)
 
 
+## Tiles work: the headset showed the game. Leaving early counts as well.
+func _confirm() -> void:
+	var s: Settings = main.settings
+	if _seen and available() and tiled() and s.tiles and not s.tiles_sure:
+		s.tiles_sure = true
+		s.save()
+
+
+func _exit_tree() -> void:
+	_confirm()
+
+
 func _process(delta: float) -> void:
-	_alive += delta
-	if main.settings.tiles and not main.settings.tiles_sure and tiled() and _alive > 5.0:
-		main.settings.tiles_sure = true
-		main.settings.save()
+	if _seen:
+		_alive += delta
+	_seen = _seen or _fake or main._xr_focused
+	if _alive > 5.0:
+		_confirm()
 	if _time < 0.0:
 		return
 	if main.game:
@@ -156,7 +171,7 @@ func _done(ms: float) -> void:
 	var normal := s.tiles_test
 	s.tiles_test = 0.0
 	s.tiles = ms < normal * BETTER
-	s.tiles_sure = s.tiles
+	s.tiles_sure = s.tiles  # it just ran for the whole test
 	s.tiles_result = [normal, ms]
 	s.save()
 	message = ""

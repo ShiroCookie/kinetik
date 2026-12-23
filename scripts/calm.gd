@@ -24,6 +24,7 @@ var _title: Label3D
 var _hint: Label3D
 var _next := {}
 var _breath := {}
+var _breaths: Array[Dictionary] = []
 var _ring: Node3D
 var _ring_glow: ShaderMaterial
 var _ring_label: Label3D
@@ -87,7 +88,7 @@ func spawn(e: Dictionary) -> void:
 		"exercise":
 			_next = e
 		"breath":
-			_breath = e
+			_breaths.append(e)
 		"flow":
 			var f := Flow.new()
 			f.setup(e, game.main.player_height, _beat / 4.0)
@@ -177,6 +178,9 @@ func _rate(f: Flow) -> void:
 func _update_ring(now: float) -> void:
 	if _ring == null:
 		return
+	# Breaths arrive early: the running one is finished first.
+	if not _breaths.is_empty() and (_breath.is_empty() or now >= _breath["t"] + _breath["in"] + _breath["out"]):
+		_breath = _breaths.pop_front()
 	var t := now - float(_breath.get("t", INF))
 	var b_in: float = _breath.get("in", 4.0)
 	var b_out: float = _breath.get("out", 6.0)
@@ -188,7 +192,7 @@ func _update_ring(now: float) -> void:
 	_air = smoothstep(0.0, b_in, t) if t < b_in else 1.0 - smoothstep(b_in, b_in + b_out, t)
 	_ring.scale = Vector3.ONE * lerpf(RING_SMALL, RING_BIG, _air) * smoothstep(-1.0, -0.4, t) * (1.0 - smoothstep(0.4, 0.8, t - b_in - b_out))
 	_ring_glow.set_shader_parameter("strength", 0.12 + 0.3 * _air)
-	_ring_label.text = "EINATMEN" if t < b_in else "AUSATMEN" if t < b_in + b_out else ""
+	_ring_label.text = "" if t < 0.0 else "EINATMEN" if t < b_in else "AUSATMEN" if t < b_in + b_out else ""
 
 
 ## The light of the arena is calmer in the cool-down and breathes with the player.
