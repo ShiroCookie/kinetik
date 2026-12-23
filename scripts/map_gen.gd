@@ -52,6 +52,12 @@ const COMBOS := [
 ]
 ## One combination is practised for so many bars.
 const COMBO_BARS := 4
+## Shortest time in seconds between two punches, and between two punches of the
+## same hand, per intensity. Fast songs would be too hectic otherwise.
+const GAP := {1: 0.5, 2: 0.4, 3: 0.28, 4: 0.21}
+const GAP_HAND := {1: 0.9, 2: 0.7, 3: 0.5, 4: 0.42}
+## Most punches (a double counts once) within two seconds.
+const CROWD := {1: 3, 2: 5, 3: 6, 4: 7}
 const HARD_PATTERNS := 7
 ## Every GUARD_EVERY-th bar of a full section asks for a block instead.
 const GUARD_EVERY := 8
@@ -102,7 +108,30 @@ static func generate(track: Dictionary, mode: String, intensity: int, seed: int,
 	if not squats:
 		_no_squats(events)
 	events.sort_custom(func(a, b): return a["t"] < b["t"])
-	return events
+	return _thin_out(events, intensity)
+
+
+## Leaves out punches that follow too quickly. Combinations keep all of theirs,
+## _combo_bar picks a tempo that fits.
+static func _thin_out(events: Array, intensity: int) -> Array:
+	var out: Array = []
+	var last := {"L": -9.0, "R": -9.0}
+	var times: Array[float] = []
+	for e in events:
+		if e["type"] == "punch" and not e.has("group"):
+			var t: float = e["t"]
+			var double := not times.is_empty() and t - times[-1] < 0.01
+			if t - float(last[e["hand"]]) < GAP_HAND[intensity] - 0.01:
+				continue
+			if not double:
+				if not times.is_empty() and t - times[-1] < GAP[intensity] - 0.01:
+					continue
+				if times.filter(func(x): return x > t - 2.0).size() >= CROWD[intensity]:
+					continue
+				times.append(t)
+			last[e["hand"]] = t
+		out.append(e)
+	return out
 
 
 ## Everything to duck under becomes a wall to step around.
@@ -143,9 +172,12 @@ static func _combo_bar(events: Array, t0: float, beat: float, energy: int, inten
 	if energy == 0 and bar % 2 == 0:
 		return
 	events.append({"t": t0, "type": "call", "combo": id})
-	var gap := 1.0 if intensity <= 2 else 0.5
-	var twice := intensity >= 3 and energy >= (3 if intensity == 3 else 1)
 	var punches: Array = COMBOS[id][2]
+	var same_hand := range(1, punches.size()).any(func(i): return punches[i][0] == punches[i - 1][0])
+	var quick: bool = intensity >= 3 and beat * 0.5 > (GAP_HAND if same_hand else GAP)[intensity] - 0.01
+	var gap := 0.5 if quick else 1.0
+	# Twice per bar only where a breath is left in between.
+	var twice := quick and punches.size() <= 3 and energy >= (3 if intensity == 3 else 1)
 	for q: int in [0, 2] if twice else [0]:
 		for i in punches.size():
 			var p: Array = punches[i]

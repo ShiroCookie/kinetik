@@ -6,6 +6,8 @@ extends SceneTree
 ## moving around in the guard do not destroy anything.
 
 const RUNS := 300
+## People are up to this many seconds early or late.
+const OFF_BEAT := 0.12
 const CHEST := 1.4
 const SPEED := 15.45 / Game.APPROACH
 
@@ -14,7 +16,7 @@ const SPEED := 15.45 / Game.APPROACH
 const CASES := [
 	["jab", "jab", "clean", 98], ["hook", "hook", "clean", 97], ["upper", "upper", "clean", 97],
 	["hook", "jab", "not_clean", 94], ["upper", "jab", "not_clean", 97], ["jab", "hook", "not_clean", 85],
-	["jab", "guard", "none", 97], ["hook", "guard", "none", 97], ["upper", "guard", "none", 97],
+	["jab", "guard", "none", 95], ["hook", "guard", "none", 95], ["upper", "guard", "none", 95],
 	["jab", "other_hand", "not_clean", 100], ["hook", "other_hand", "not_clean", 100],
 ]
 
@@ -53,7 +55,7 @@ func _punch(kind: String, movement: String, side: String, dt: float) -> String:
 	hand.manual = true
 	root.add_child(hand)
 	var p := {
-		"side": -1.0 if side == "L" else 1.0, "speed": rng.randf_range(2.5, 7.5), "offset": rng.randf_range(-0.06, 0.06),
+		"side": -1.0 if side == "L" else 1.0, "speed": rng.randf_range(2.5, 7.5), "offset": rng.randf_range(-OFF_BEAT, OFF_BEAT),
 		"radius": rng.randf_range(0.36, 0.48), "aim": target.base + Vector3(rng.randf_range(-0.05, 0.05), rng.randf_range(-0.05, 0.05), rng.randf_range(-0.03, 0.03)),
 		"rise": rng.randf_range(-0.15, 0.15), "phase": rng.randf_range(0, TAU), "bob": rng.randf_range(0.03, 0.07)}
 	var result := "none"

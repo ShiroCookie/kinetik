@@ -491,7 +491,7 @@ const PLAN := [
 	[25, "arme"], [25, "beine"], [30, "alles"],
 ]
 const PLAN_NAME := "Trainingsplan"
-const FOCUS := {"arme": ["rhythmus", "kombi"], "beine": ["ausweichen", "posen"], "alles": []}
+const FOCUS := {"arme": ["rhythmus", "kombi"], "beine": ["ausweichen", "mix", "posen"], "alles": []}
 
 
 func plan_step() -> int:

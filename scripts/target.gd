@@ -12,6 +12,8 @@ var hit_time := 0.0
 var base := Vector3.ZERO
 var last_position := Vector3.ZERO
 var resolved := false
+## Seconds until the hit moment, negative afterwards.
+var remaining := 9.0
 var color := Fx.LEFT
 ## Number of the combination this punch belongs to, -1 = none.
 var group := -1
@@ -21,6 +23,7 @@ var _phase := 0.0
 const RADIUS := 0.12
 ## Share of the strike direction that points at the player (0.85 = 40 degrees).
 const TILT := 0.85
+const LINGER := 0.12
 const TRAIL_COUNT := 3
 const TRAIL_LENGTH := 0.3
 
@@ -63,11 +66,11 @@ func is_directional() -> bool:
 
 ## Sideways offset while approaching. Zero for the last 0.35 s, so the orb
 ## flies straight when it is time to hit it.
-func approach_offset(remaining: float) -> Vector3:
+func approach_offset(left: float) -> Vector3:
 	if not is_directional():
 		return Vector3.ZERO
 	var width := 0.9 if kind == "hook" else 0.6
-	return strike_side() * width * smoothstep(0.35, 1.4, remaining)
+	return strike_side() * width * smoothstep(0.35, 1.4, left)
 
 
 ## Centre of the hit side, turned towards the player so it
@@ -79,10 +82,13 @@ func strike_dir() -> Vector3:
 ## Distance to the hit point in seconds of flight. Hooks and uppercuts slow
 ## down around the hit moment, because the fist crosses their path instead of
 ## meeting them head-on. They still arrive exactly on the beat.
-func flight_time(remaining: float) -> float:
+func flight_time(left: float) -> float:
+	if left < 0.0:
+		# Too late? It waits a moment in front of the chest instead of flying past.
+		return left * LINGER
 	if not is_directional():
-		return remaining
-	return remaining - 0.13 * tanh(remaining / 0.2)
+		return left
+	return left - 0.13 * tanh(left / 0.2)
 
 
 ## Where the orb is when it should be hit, without the height of the player.
@@ -98,10 +104,11 @@ static func hit_point(hand: String, kind: String) -> Vector3:
 	return Vector3(side * 0.22, 0.0, -0.55)
 
 
-## Moves the orb. remaining: seconds until the hit moment. speed: in m/s.
-func move_to(remaining: float, speed: float) -> void:
+## Moves the orb. left: seconds until the hit moment. speed: in m/s.
+func move_to(left: float, speed: float) -> void:
+	remaining = left
 	last_position = global_position
-	position = base + approach_offset(remaining) + Vector3(0, 0, -flight_time(remaining) * speed)
+	position = base + approach_offset(left) + Vector3(0, 0, -flight_time(left) * speed)
 
 
 ## A thin beam to the partner target: hit both at the same time.

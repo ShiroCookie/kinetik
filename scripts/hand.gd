@@ -24,6 +24,8 @@ const GLITCH_STEP := 0.4
 ## Recent positions, newest first: [position, age in seconds].
 var _history: Array = []
 var _peak := 0.0
+## Seconds since this fist hit something.
+var since_hit := 9.0
 var _glove: MeshInstance3D
 var _charge := -1.0
 var _trail_mesh := ImmediateMesh.new()
@@ -87,6 +89,7 @@ func _process(delta: float) -> void:
 func track(delta: float) -> void:
 	if delta <= 0.0:
 		return
+	since_hit += delta
 	var p := global_position
 	last_position = p if _history.is_empty() else _history[0][0]
 	if p.distance_to(last_position) > GLITCH_STEP:
@@ -103,6 +106,19 @@ func track(delta: float) -> void:
 	for i in _history.size() - 1:
 		_peak = maxf(_peak, _velocity_at(i).length())
 	_update_trail(p, delta)
+
+
+## The motions of the last moments that had real force. A fist that has just
+## arrived and stopped, or is already on its way back, still made a punch.
+func motions() -> Array[Vector3]:
+	var out: Array[Vector3] = [velocity]
+	for i in range(1, _history.size() - 1):
+		if _history[i][1] > 0.06:
+			break
+		var v := _velocity_at(i)
+		if v.length() > 1.5 and (velocity.length() < 1.5 or velocity.normalized().dot(v.normalized()) < -0.6):
+			out.append(v)
+	return out
 
 
 ## Mean velocity over VELOCITY_SECONDS, ending at sample i.

@@ -10,6 +10,13 @@ const FIST_RADIUS := 0.06
 const CONTACT := Target.RADIUS + FIST_RADIUS
 const ASSIST := 0.27
 const MIN_SPEED := 1.5
+## People punch up to a tenth of a second early or late. Within this time a
+## clean punch through the place where the orb should be hit counts as well.
+const EARLY := 0.14
+const LATE := 0.25
+const THROUGH := 0.2
+## After a hit the same fist rests this long, so one punch never takes two orbs.
+const REST := 0.15
 ## From this speed on the extra distance applies.
 const ASSIST_SPEED := 2.0
 const PERFECT_SPEED := 2.2
@@ -20,7 +27,7 @@ const WRONG_SPEED := 2.0
 ## punch that crosses over to the middle already goes 25 to 30 degrees sideways.
 const HOOK_SHARE := 0.6
 const UPPER_SHARE := 0.5
-const STRAIGHT_SHARE := 0.7
+const STRAIGHT_SHARE := 0.77
 ## Bigger steps within one frame are tracking glitches.
 const MAX_STEP := 0.4
 
@@ -31,10 +38,14 @@ static func judge(target: Target, hand: Hand) -> Dictionary:
 	if speed < MIN_SPEED:
 		return {}
 	var distance := _closest(hand.last_position - target.last_position, hand.global_position - target.global_position)
-	if distance > ASSIST:
-		return {}
 	var right_hand := hand.side == target.hand
-	if right_hand and (distance < CONTACT or speed > ASSIST_SPEED) and is_clean(target.kind, target.hand, hand.velocity.normalized()):
+	var reach := distance
+	if target.remaining < EARLY and target.remaining > -LATE:
+		if _closest(hand.last_position - target.base, hand.global_position - target.base) < THROUGH:
+			reach = minf(reach, THROUGH)
+	if reach > ASSIST:
+		return {}
+	if right_hand and (reach < CONTACT or speed > ASSIST_SPEED) and hand.motions().any(func(v: Vector3): return is_clean(target.kind, target.hand, v.normalized())):
 		return {"rating": "perfect" if speed > PERFECT_SPEED else "good", "hint": ""}
 	if distance > CONTACT or speed < WRONG_SPEED:
 		return {}

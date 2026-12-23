@@ -39,6 +39,7 @@ var adaptive := false
 var _maps := {}
 var _base_level := 2
 var _next_check := 0.0
+var _good_checks := 0
 var mode := ""
 ## The combination practised now, and how many punches each one still needs.
 var _combo_id := -1
@@ -224,7 +225,10 @@ func _adapt() -> void:
 	var rate := float(_hit) / _seen
 	_seen = 0
 	_hit = 0
-	if rate >= 0.95:
+	# Up only after two good checks in a row, down at once.
+	_good_checks = _good_checks + 1 if rate >= 0.95 else 0
+	if _good_checks >= 2:
+		_good_checks = 0
 		_set_level(level + 1)
 	elif rate < 0.65:
 		_set_level(level - 1)
@@ -363,9 +367,12 @@ func _try_hit(target: Target, hand: Hand) -> bool:
 			return false
 		hit = {"rating": "perfect" if hand.side == target.hand else "ok", "hint": "ANDERE HAND"}
 	else:
+		if hand.since_hit < Strike.REST:
+			return false
 		hit = Strike.judge(target, hand)
 	if hit.is_empty():
 		return false
+	hand.since_hit = 0.0
 	var spd := hand.speed()
 	var rating: String = hit["rating"]
 	var points := {"perfect": 300, "good": 200, "ok": 100}[rating] as int
