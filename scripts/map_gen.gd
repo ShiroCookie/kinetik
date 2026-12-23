@@ -2,7 +2,7 @@ class_name MapGen
 ## Builds beat maps at runtime from a track's BPM and section energies,
 ## so every track can be played in every mode and at every intensity.
 ##
-## Modes: "warmup", "rhythmus", "ausweichen", "mix", "posen", "cooldown".
+## Modes: "warmup", "rhythmus", "ausweichen", "mix", "posen", "kombi", "cooldown".
 ## Intensity: 1 (easy) .. 4 (extreme).
 ##
 ## The same seed gives the same bar structure at every intensity, so the game
@@ -22,6 +22,7 @@ const MODE_NAMES := {
 	"ausweichen": "Ausweichen",
 	"mix": "Mix",
 	"posen": "Posen",
+	"kombi": "Kombis",
 	"cooldown": "Cool-down",
 }
 
@@ -38,6 +39,19 @@ const PATTERNS := [
 	[[0, "L", "jab", 0.0], [0.5, "R", "jab", 0.0], [1, "L", "jab", 0.0], [1.5, "R", "hook", 0.0], [2, "L", "upper", -0.12], [2.5, "R", "jab", 0.0], [3, "L", "jab", 0.0], [3, "R", "jab", 0.0]],
 	[[0, "L", "jab", 0.06], [0.5, "R", "jab", 0.06], [1, "L", "upper", -0.12], [1.5, "R", "upper", -0.12], [2, "L", "jab", 0.0], [2.5, "R", "jab", 0.0], [3, "L", "hook", 0.0], [3.5, "R", "hook", 0.0]],
 ]
+## Boxing combinations for "kombi": [name, from which intensity on, punches].
+const COMBOS := [
+	["Jab · Cross", 1, [["L", "jab"], ["R", "jab"]]],
+	["Jab · Jab · Cross", 1, [["L", "jab"], ["L", "jab"], ["R", "jab"]]],
+	["Jab · Cross · Haken", 1, [["L", "jab"], ["R", "jab"], ["L", "hook"]]],
+	["Haken · Haken", 1, [["L", "hook"], ["R", "hook"]]],
+	["Jab · Aufwärts · Haken", 2, [["L", "jab"], ["R", "upper"], ["L", "hook"]]],
+	["Jab · Cross · Haken · Cross", 2, [["L", "jab"], ["R", "jab"], ["L", "hook"], ["R", "jab"]]],
+	["Aufwärts · Aufwärts · Haken", 2, [["L", "upper"], ["R", "upper"], ["L", "hook"]]],
+	["Jab · Cross · Haken · Aufwärts", 2, [["L", "jab"], ["R", "jab"], ["L", "hook"], ["R", "upper"]]],
+]
+## One combination is practised for so many bars.
+const COMBO_BARS := 4
 const HARD_PATTERNS := 7
 ## Every GUARD_EVERY-th bar of a full section asks for a block instead.
 const GUARD_EVERY := 8
@@ -69,6 +83,8 @@ static func generate(track: Dictionary, mode: String, intensity: int, seed: int,
 			match mode:
 				"warmup", "cooldown":
 					_calm_bar(events, t0, beat, energy, mode, rng)
+				"kombi":
+					_combo_bar(events, t0, beat, energy, intensity, bar, seed)
 				"posen":
 					_pose_bar(events, t0, beat, energy, intensity, bar, rng, squats)
 				_:
@@ -114,6 +130,29 @@ static func _modify(events: Array, modifier: String) -> void:
 		# Never two targets for the same hand at (almost) the same time.
 		if not events.any(func(e): return e["type"] == "punch" and e["hand"] == x["hand"] and absf(e["t"] - x["t"]) < 0.25):
 			events.append(x)
+
+
+## The same combination for some bars. The "call" announces it. From intensity
+## 3 on the punches come twice as fast.
+static func _combo_bar(events: Array, t0: float, beat: float, energy: int, intensity: int, bar: int, seed: int) -> void:
+	var phrase := (bar - 1) / COMBO_BARS
+	# Neighbouring phrases never get the same one.
+	var known := range(COMBOS.size()).filter(func(i): return COMBOS[i][1] <= intensity)
+	var start: int = hash([seed, "combo"]) % known.size()
+	var id: int = known[(start + phrase * 3) % known.size()]
+	if energy == 0 and bar % 2 == 0:
+		return
+	events.append({"t": t0, "type": "call", "combo": id})
+	var gap := 1.0 if intensity <= 2 else 0.5
+	var twice := intensity >= 3 and energy >= (3 if intensity == 3 else 1)
+	var punches: Array = COMBOS[id][2]
+	for q: int in [0, 2] if twice else [0]:
+		for i in punches.size():
+			var p: Array = punches[i]
+			var e := _punch(t0 + (q + i * gap) * beat, p[0], p[1], -0.12 if p[1] == "upper" else 0.0)
+			e["group"] = bar * 2 + q / 2
+			e["of"] = punches.size()
+			events.append(e)
 
 
 ## Two jabs, then hold the guard for the wave on beat 3.

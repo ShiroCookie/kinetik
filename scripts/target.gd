@@ -13,6 +13,8 @@ var base := Vector3.ZERO
 var last_position := Vector3.ZERO
 var resolved := false
 var color := Fx.LEFT
+## Number of the combination this punch belongs to, -1 = none.
+var group := -1
 var _trail: Array[Node3D] = []
 var _phase := 0.0
 

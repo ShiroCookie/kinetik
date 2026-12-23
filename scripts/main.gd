@@ -58,6 +58,7 @@ var menu_music: AudioStreamPlayer
 var _preview := {}
 var tracks: Array = []
 var store := StatsStore.new()
+var coach: Coach
 ## The running session: one or more blocks (track + mode + intensity).
 var session := {}
 var _autotest_queue: Array = []
@@ -101,6 +102,10 @@ func _ready() -> void:
 		settings.glove = _shot_look[0]
 		settings.orb = _shot_look[1]
 		settings.obstacle = _shot_look[2]
+	Lang.setup("en" if "--english" in args else settings.language)
+	coach = Coach.new()
+	coach.language = settings.coach
+	add_child(coach)
 	settings.apply_look()
 	_setup_xr()
 	arena = Arena.new()
@@ -142,6 +147,7 @@ func _ready() -> void:
 				settings.glove = Skins.GLOVES.keys()[n % Skins.GLOVES.size()]
 				apply_look()
 				_start_session("Test " + id, [block], {"modifier": id, "seed": 7, "poses": true}))
+		_autotest_queue.append(func(): _start_session("Test Kombis", [{"track": mains[1], "mode": "kombi", "intensity": 4}], {"seed": 7}))
 		_autotest_queue.append(func(): _start_session("Test Posen", [{"track": mains[0], "mode": "posen", "intensity": 3}], {"seed": 7}))
 		_test_menus()
 		start_workout(10)
@@ -180,17 +186,17 @@ func apply_foveation() -> void:
 ## Time the graphics chip needs per frame, and what is really running.
 func graphics_info() -> String:
 	var hz := Engine.physics_ticks_per_second
-	var info := "GPU %.1f ms von %.1f" % [RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 1000.0 / hz]
+	var info := tr("GPU %.1f ms von %.1f") % [RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 1000.0 / hz]
 	if desktop or autotest:
 		return info
 	info += " · %d × %d · %d Hz\n" % [xr_interface.get_render_target_size().x, xr_interface.get_render_target_size().y, hz]
 	if absf(hz - settings.refresh) > 1.5:
 		if not OS.has_feature("arm64"):
-			return info + "%d Hz bietet das Headset hier nicht an" % settings.refresh
-		return info + ("%d Hz ab dem nächsten Start von SteamVR" if _wish_saved else "%d Hz bitte in SteamVR einstellen") % settings.refresh
+			return info + tr("%d Hz bietet das Headset hier nicht an") % settings.refresh
+		return info + (tr("%d Hz ab dem nächsten Start von SteamVR") if _wish_saved else tr("%d Hz bitte in SteamVR einstellen")) % settings.refresh
 	if not xr_interface.is_foveation_supported():
-		return info + "Foveated geht hier nicht"
-	return info + ("Foveated folgt dem Blick" if xr_interface.is_eye_gaze_interaction_supported() else "Foveated mit fester Mitte")
+		return info + tr("Foveated geht hier nicht")
+	return info + (tr("Foveated folgt dem Blick") if xr_interface.is_eye_gaze_interaction_supported() else tr("Foveated mit fester Mitte"))
 
 
 func _on_xr_session_begun() -> void:
@@ -360,6 +366,7 @@ func _pause() -> void:
 	if game == null or game.paused or game.done:
 		return
 	game.set_paused(true)
+	coach.hush()
 	play_ui("select")
 	menus.show_page("pause")
 
@@ -384,6 +391,7 @@ func end_session_early() -> void:
 		return
 	resume()
 	session["index"] = session["blocks"].size()
+	session["quit"] = true
 	game.abort()
 
 
@@ -438,15 +446,17 @@ func _tracks_with_role(role: String) -> Array:
 
 ## A guided workout: warm-up, main blocks with rising then falling
 ## intensity, cool-down. Blocks are added until the time is filled.
-func _plan_workout(minutes: int) -> Array:
+## only: just these modes, if the settings allow them. shift: easier or harder.
+func _plan_workout(minutes: int, only: Array = [], shift := 0) -> Array:
 	var warm: Dictionary = _tracks_with_role("warmup")[0]
 	var cool: Dictionary = _tracks_with_role("cooldown")[0]
 	var mains := _tracks_with_role("main")
 	if not autotest:
 		mains.shuffle()
-	var modes := ["rhythmus", "ausweichen", "mix"] if settings.dodging else ["rhythmus"]
-	if settings.poses:
-		modes.append("posen")
+	var modes := ["rhythmus", "ausweichen", "kombi", "mix", "posen"].filter(func(m: String):
+		return {"ausweichen": settings.dodging, "mix": settings.dodging, "kombi": settings.combos, "posen": settings.poses}.get(m, true))
+	if modes.any(func(m): return m in only):
+		modes = modes.filter(func(m): return m in only)
 	var budget := minutes * 60.0 - float(warm["length"]) - float(cool["length"])
 	var middle: Array = []
 	var used := 0.0
@@ -463,12 +473,34 @@ func _plan_workout(minutes: int) -> Array:
 		elif frac < 0.75 and minutes >= 20:
 			middle[k]["intensity"] = 3
 	for b in middle:
-		b["intensity"] = clampi(int(b["intensity"]) + settings.level - 2, 1, 4)
+		b["intensity"] = clampi(int(b["intensity"]) + settings.level - 2 + shift, 1, 4)
 	return [{"track": warm, "mode": "warmup", "intensity": 1}] + middle + [{"track": cool, "mode": "cooldown", "intensity": 1}]
 
 
 func start_workout(minutes: int) -> void:
 	_start_session("Workout %d" % minutes, _plan_workout(minutes), {"adaptive": settings.adaptive, "without": settings.without()})
+
+
+## Four weeks with three trainings each: [minutes, what to train]. The first week
+## is easier, the last one harder than the level in the settings.
+const PLAN := [
+	[10, "arme"], [10, "beine"], [15, "alles"],
+	[15, "arme"], [15, "beine"], [20, "alles"],
+	[20, "arme"], [20, "beine"], [25, "alles"],
+	[25, "arme"], [25, "beine"], [30, "alles"],
+]
+const PLAN_NAME := "Trainingsplan"
+const FOCUS := {"arme": ["rhythmus", "kombi"], "beine": ["ausweichen", "posen"], "alles": []}
+
+
+func plan_step() -> int:
+	return store.plan_step % PLAN.size()
+
+
+func start_plan() -> void:
+	var step := plan_step()
+	var blocks := _plan_workout(PLAN[step][0], FOCUS[PLAN[step][1]], [-1, 0, 0, 1][step / 3])
+	_start_session(PLAN_NAME, blocks, {"adaptive": settings.adaptive, "without": settings.without()})
 
 
 func start_free() -> void:
@@ -521,7 +553,7 @@ func _start_block() -> void:
 	var info := ""
 	var lead := Game.LEAD_IN
 	if blocks.size() > 1:
-		info = "%s · Block %d / %d" % [session["kind"], idx + 1, blocks.size()]
+		info = "%s · Block %d / %d" % [tr(session["kind"]), idx + 1, blocks.size()]
 		# Short breather between blocks.
 		if idx > 0:
 			lead = 8.0
@@ -531,6 +563,10 @@ func _start_block() -> void:
 	var intensity: int = b["intensity"]
 	if b["mode"] not in ["warmup", "cooldown"]:
 		intensity = clampi(intensity + int(session["carry"]), 1, 4)
+	if blocks.size() > 1:
+		if blocks.size() >= 4 and idx == blocks.size() / 2:
+			coach.say("half")
+		coach.say(b["mode"])
 	game.start(self, b["track"], b["mode"], intensity, info, lead, session["options"])
 	game.finished.connect(_on_block_finished)
 
@@ -565,7 +601,10 @@ func _finish_session() -> void:
 	var best_before := store.best_score(kind)
 	# Very short aborted sessions are not worth a statistics entry.
 	if float(t.get("seconds", 0.0)) >= 30.0:
+		if kind == PLAN_NAME and not session.has("quit"):
+			store.plan_step += 1
 		store.add_session(kind, t)
+	coach.hush()
 	if t.is_empty():
 		open_page("main")
 		return
@@ -582,6 +621,10 @@ func _finish_session() -> void:
 			(_autotest_queue.pop_front() as Callable).call()
 		return
 	play_ui("finish")
+	if best_before > 0 and int(t["score"]) > best_before:
+		coach.say("record")
+	elif not session.has("quit"):
+		coach.say("done")
 	if StatsStore.rank(t) in ["S", "A"]:
 		arena.fireworks(12)
 
@@ -621,6 +664,23 @@ func _test_menus() -> void:
 			for e in MapGen.generate(tracks[1], m, l, 7, "", ["dodging", "poses"]):
 				clean = clean and not e["type"] in ["bar", "slant", "wall"]
 	print("TEST without ok=", clean)
+	# Every training of the plan has the right length and content.
+	var planned := true
+	for step in PLAN.size():
+		var blocks := _plan_workout(PLAN[step][0], FOCUS[PLAN[step][1]])
+		var minutes := 0.0
+		for b in blocks:
+			minutes += b["track"]["length"] / 60.0
+			planned = planned and (b["mode"] in ["warmup", "cooldown"] or FOCUS[PLAN[step][1]].is_empty() or b["mode"] in FOCUS[PLAN[step][1]])
+		planned = planned and absf(minutes - PLAN[step][0]) < 1.6
+	print("TEST plan ok=", planned)
+	# Every line is spoken in both languages.
+	var spoken := true
+	for l: String in Coach.LANGUAGES:
+		for id: String in Coach.LINES + range(MapGen.COMBOS.size()).map(func(i): return "combo_%d" % i):
+			spoken = spoken and ResourceLoader.exists(Coach.PATH % [l, id])
+	print("TEST voice ok=", spoken)
+	_test_english()
 	for page: String in ["look", "Körper", "Training", "Ton", "Grafik", "free", "main"]:
 		if page in Menus.TABS:
 			open_page("settings")
@@ -639,6 +699,31 @@ func _test_menus() -> void:
 	settings = Settings.new()
 	settings.path = "user://kinetik_settings_test.json"
 	apply_look()
+	Lang.setup(settings.language)
+	menus.rebuild()
+
+
+## Autotest: nothing on the menu pages may stay German.
+func _test_english() -> void:
+	var german: Array[String] = []
+	Lang.setup("en")
+	menus.rebuild()
+	for page: String in ["main", "free", "settings", "look"]:
+		open_page(page)
+	menus.fill_results("Tiefgang · Rhythmus · Schwer", {"perfect": 1, "good": 0, "ok": 0, "score": 1, "punches": 1, "kcal": 1.0,
+		"max_combo": 1, "dodges": 0, "obstacles": 0, "top_speed": 1.0, "seconds": 60.0}, 0)
+	var words := RegEx.create_from_string("[äöüßÄÖÜ]|\\b(Min|von|und|in Folge|Tage?|Woche|Stufe|Leicht|Schwer|An|Aus|noch|nicht)\\b")
+	# The pages from before the change are still there until the next frame.
+	var labels := []
+	for p: Node3D in menus._pages.values():
+		labels += p.find_children("*", "Label3D", true, false)
+	for l: Label3D in labels:
+		var shown := tr(l.text)
+		if words.search(shown) and not german.has(shown):
+			german.append(shown)
+	print("TEST english ok=", german.is_empty(), " ", german)
+	Lang.setup("de")
+	menus.rebuild()
 
 
 var _pause_tested := false
@@ -843,12 +928,12 @@ func _update_diagnostics() -> void:
 		if c == null:
 			continue
 		var tracker := XRServer.get_tracker(c.tracker) as XRPositionalTracker
-		var profile := tracker.profile if tracker and tracker.profile != "" else "kein Profil"
+		var profile := tracker.profile if tracker and tracker.profile != "" else tr("kein Profil")
 		lines.append("%s: %s · %s · %s" % [
-			"Links" if side == "L" else "Rechts", profile.get_file(), c.pose,
-			"getrackt" if c.get_has_tracking_data() else "NICHT getrackt"])
+			tr("Links") if side == "L" else tr("Rechts"), profile.get_file(), c.pose,
+			tr("getrackt") if c.get_has_tracking_data() else tr("NICHT getrackt")])
 	if not _any_hand_tracked():
-		lines.append("Ohne Controller: einen Ring %.1f s anschauen" % GAZE_SECONDS)
+		lines.append(tr("Ohne Controller: einen Ring %.1f s anschauen") % GAZE_SECONDS)
 	var text := "\n".join(lines)
 	if text != _diag_text:
 		_diag_text = text
@@ -912,6 +997,8 @@ func _shots() -> void:
 		["ergebnis", "results", "", 0.0],
 		["songauswahl", "page", "free", 0.0],
 		["einstellungen", "page", "settings", 0.0, "Training"],
+		["einstellungen_ton", "page", "settings", 0.0, "Ton"],
+		["kombis", "neon_puls", "kombi", 26.0],
 		["einstellungen_koerper", "page", "settings", 0.0, "Körper"],
 		["einstellungen_grafik", "page", "settings", 0.0, "Grafik"],
 		["deckung", "neon_puls", "rhythmus", -2.0],
@@ -1047,7 +1134,7 @@ func _load_version() -> void:
 		var v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 		if v is Dictionary:
 			version = v
-	menus.update_label.text = "Build %s (%s)" % [version["build"], version["commit"]] if int(version["build"]) > 0 else "Entwicklerversion"
+	menus.update_label.text = "Build %s (%s)" % [version["build"], version["commit"]] if int(version["build"]) > 0 else tr("Entwicklerversion")
 
 
 func _update_asset_name() -> String:
@@ -1063,7 +1150,7 @@ func _check_update() -> void:
 	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray):
 		http.queue_free()
 		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-			menus.update_label.text += " · Update-Prüfung nicht möglich (%d)" % code
+			menus.update_label.text += tr(" · Update-Prüfung nicht möglich (%d)") % code
 			print("Kinetik: Update-Prüfung nicht möglich (%d / %d)" % [result, code])
 			return
 		var rel: Variant = JSON.parse_string(body.get_string_from_utf8())
@@ -1071,14 +1158,14 @@ func _check_update() -> void:
 			return
 		var latest := int(String(rel.get("tag_name", "")).trim_prefix("build-"))
 		if latest <= int(version["build"]):
-			menus.update_label.text += " · aktuell"
+			menus.update_label.text += tr(" · aktuell")
 			print("Kinetik: Build %d ist aktuell" % int(version["build"]))
 			return
 		for asset in rel.get("assets", []):
 			if asset.get("name", "") == _update_asset_name():
 				_update_url = asset["browser_download_url"]
 				menus.update_button.visible = true
-				menus.update_label.text += " · Update auf Build %d verfügbar" % latest
+				menus.update_label.text += tr(" · Update auf Build %d verfügbar") % latest
 				print("Kinetik: Update auf Build %d verfügbar" % latest)
 				if OS.get_environment("KINETIK_UPDATE_AUTO") == "1":
 					start_update())
@@ -1097,14 +1184,14 @@ func _download_text(done: int, total: int, now: float) -> String:
 		_loaded.append([now, done])
 	while _loaded.size() > 2 and now - _loaded[0][0] > 5.0:
 		_loaded.pop_front()
-	var text := "Lade Update … %d %%" % (100 * done / total)
+	var text := tr("Lade Update … %d %%") % (100 * done / total)
 	var seconds: float = now - _loaded[0][0]
 	var rate: float = (done - int(_loaded[0][1])) / maxf(seconds, 0.001)
 	if seconds < 1.0 or rate <= 0.0:
 		return text
 	var left := ceili((total - done) / rate)
-	return text + "\n%s MB/s · noch %s" % [("%.1f" % (rate / 1e6)).replace(".", ","),
-		"%d s" % left if left < 60 else "%d:%02d Min" % [left / 60, left % 60]]
+	return text + tr("\n%s MB/s · noch %s") % [("%.1f" % (rate / 1e6)).replace(".", "." if Lang.english() else ","),
+		"%d s" % left if left < 60 else tr("%d:%02d Min") % [left / 60, left % 60]]
 
 
 ## Downloads the new build next to the running one, swaps it in and restarts.
@@ -1122,13 +1209,13 @@ func start_update() -> void:
 		_update_http.queue_free()
 		_update_http = null
 		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-			menus.update_label.text = "Update fehlgeschlagen (%d / %d)" % [result, code]
+			menus.update_label.text = tr("Update fehlgeschlagen (%d / %d)") % [result, code]
 			DirAccess.remove_absolute(tmp)
 			return
 		OS.execute("chmod", ["+x", tmp])
 		# Linux allows replacing a running executable by renaming over it.
 		if DirAccess.rename_absolute(tmp, exe) != OK:
-			menus.update_label.text = "Update geladen, aber %s ist nicht beschreibbar" % exe.get_base_dir()
+			menus.update_label.text = tr("Update geladen, aber %s ist nicht beschreibbar") % exe.get_base_dir()
 			return
 		menus.update_label.text = "Update installiert, starte neu …"
 		print("Kinetik: Update installiert, starte neu")

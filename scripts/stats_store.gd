@@ -7,6 +7,8 @@ const PATH := "user://kinetik_stats.json"
 
 var weekly_goal_min := 60
 var sessions: Array = []
+## How many trainings of the plan are done.
+var plan_step := 0
 var path := PATH
 
 
@@ -17,13 +19,14 @@ func load_file(p_path := PATH) -> void:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if parsed is Dictionary:
 		weekly_goal_min = int(parsed.get("weekly_goal_min", 60))
+		plan_step = int(parsed.get("plan_step", 0))
 		sessions = parsed.get("sessions", [])
 
 
 func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"weekly_goal_min": weekly_goal_min, "sessions": sessions}, " "))
+		f.store_string(JSON.stringify({"weekly_goal_min": weekly_goal_min, "plan_step": plan_step, "sessions": sessions}, " "))
 
 
 func add_session(kind: String, stats: Dictionary) -> void:

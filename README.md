@@ -23,10 +23,14 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 
 - **Workout-Generator** für 10, 20 oder 30 Minuten, in den Einstellungen auch kürzer (ab 5) oder länger (bis 45). Er verbindet die Modi zu einem Training:
   1. Aufwärmen
-  2. Blöcke mit Rhythmus, Ausweichen, Mix und Posen, die Intensität steigt erst und sinkt dann wieder
+  2. Blöcke mit Rhythmus, Ausweichen, Kombis, Mix und Posen, die Intensität steigt erst und sinkt dann wieder
   3. Cool-down mit Streck-Zielen
   4. Zwischen den Blöcken eine kurze Verschnaufpause
-- **Inhalt wählbar:** Ausweichen, Kniebeugen, Posen und Deckung lassen sich einzeln abschalten. Ohne Kniebeugen kommen statt der Balken Wände, ohne Ausweichen und Posen arbeiten nur die Arme.
+- **Kombis:** Boxkombinationen wie „Jab · Cross · Haken“ werden angesagt und vier Takte lang geübt. Saubere Kombinationen geben Extrapunkte.
+- **Trainingsplan:** 12 Trainings über vier Wochen, im Wechsel Arme, Beine und alles. Sie werden länger und am Ende schwerer. Der Plan rückt nur weiter, wenn du das Training zu Ende machst.
+- **Ansagen:** Eine Stimme nennt Blöcke, Kombinationen und Meilensteine, auf Englisch oder Deutsch, abschaltbar.
+- **Sprache:** Menüs und Texte auf Deutsch oder Englisch.
+- **Inhalt wählbar:** Ausweichen, Kniebeugen, Posen, Deckung und Kombis lassen sich einzeln abschalten. Ohne Kniebeugen kommen statt der Balken Wände, ohne Ausweichen und Posen arbeiten nur die Arme.
 - **Kalorien** werden aus Körpergewicht, Handbewegung und Kniebeugen geschätzt.
 - **Freies Spiel:** Song, Modus und Stufe frei wählbar, mit Hörprobe und eigenem Rekord je Kombination.
 - **Tages-Challenge:** Jeden Tag ein anderer Song mit einer Besonderheit (Haken-Tag, Beine-Tag, Blitz, Doppelschlag). Sie ist den ganzen Tag gleich, damit du deinen Bestwert schlagen kannst.
@@ -127,6 +131,12 @@ bleiben (13,9 ms bei 72 Hz, 11,1 ms bei 90 Hz). Den Wunsch nach 90 Hz schreibt d
 als `vrpreferences.json` in seinen Ordner, dort liest ihn SteamVR. Hast du die Bildrate in
 SteamVR selbst eingestellt, gilt deine Einstellung.
 
+## Stimmen
+Die Ansagen in `voice/` hat `tools/make_voice.py` mit Piper-Stimmen erzeugt: Thorsten
+(Deutsch) und Joe (Englisch). Beide Sprachaufnahmen sind laut Modellkarte CC0. Trainiert
+wurden die Stimmen auf Grundlage der englischen Stimme „lessac“, für die eigene
+Bedingungen gelten können.
+
 ## Projektaufbau
 
 ```
@@ -149,6 +159,8 @@ scripts/guard.gd        Druckwelle zum Blocken
 scripts/hand.gd         Handschuh mit Geschwindigkeit und Haptik
 scripts/punch_button.gd Menü-Button zum Draufschlagen
 scripts/panel_button.gd Flacher Button auf einer Tafel, nur per Strahl
+scripts/lang.gd         Englische Texte
+scripts/coach.gd        Ansagen
 scripts/panel_slider.gd Schieberegler auf einer Tafel
 scripts/pointer.gd      Strahl vom Controller zum Menü
 shaders/                Materialien, Barrieren und Bodenraster

@@ -6,7 +6,7 @@ extends Node3D
 ## Round buttons are close enough to punch. Flat ones (PanelButton) sit on the
 ## boards behind them and are chosen with the controller's beam.
 
-const FREE_MODES := ["rhythmus", "ausweichen", "mix", "posen"]
+const FREE_MODES := ["rhythmus", "ausweichen", "mix", "posen", "kombi"]
 const WEEKDAYS := ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
 const VIOLET := Color("a855f7")
 ## Buttons sit on an arc around the player, so all are equally easy to reach.
@@ -43,6 +43,7 @@ var _tab_chips := {}
 ## Bring the buttons of the settings in line with the values.
 var _updaters: Array[Callable] = []
 var _note: Label3D
+var _plan_button: PunchButton
 var _length_buttons: Array[PunchButton] = []
 var height_slider: PanelSlider
 ## Flat buttons of the look page: {"glove": {id: button}, "orb": …, "obstacle": …}.
@@ -201,9 +202,10 @@ func _build_main() -> void:
 	p.add_child(hint_board)
 	_hint = _text(hint_board, "", 52, Fx.TEXT, Vector3.ZERO, 0.0023)
 
+	_plan_button = _button(p, "", Fx.GOOD, -42, TOP, func(): main.start_plan(), " ")
 	_length_buttons.clear()
 	for i in 3:
-		_length_buttons.append(_button(p, "", Fx.RIGHT, -32.0 + i * 32.0, TOP, func(): main.start_workout(_minutes(i)), str(_minutes(i))))
+		_length_buttons.append(_button(p, "", Fx.RIGHT, -14.0 + i * 28.0, TOP, func(): main.start_workout(_minutes(i)), str(_minutes(i))))
 	_refresh_lengths()
 	_button(p, "Freies\nSpiel", Fx.LEFT, -52, LOW, func(): main.open_page("free"))
 	_button(p, "Tages-\nChallenge", Fx.WARN, -26, LOW, func(): main.start_challenge(), "!")
@@ -217,7 +219,7 @@ func _build_main() -> void:
 	fps_label = _text(board, "", 90, Fx.TEXT, Vector3(0, 0.2, 0))
 	update_label = _wrapped(board, 0.08)
 	diag_label = _wrapped(board, -0.12)
-	update_button = _button(p, "Update\ninstallieren", Fx.WARN, 60, TOP, func(): main.start_update())
+	update_button = _button(p, "Update\ninstallieren", Fx.WARN, 68, TOP, func(): main.start_update())
 	update_button.visible = false
 
 	_stats_panel = Node3D.new()
@@ -231,7 +233,7 @@ func _minutes(i: int) -> int:
 
 func _refresh_lengths() -> void:
 	for i in _length_buttons.size():
-		_length_buttons[i].set_text("Workout\n%d Min" % _minutes(i))
+		_length_buttons[i].set_text(tr("Workout\n%d Min") % _minutes(i))
 		_length_buttons[i].set_symbol(str(_minutes(i)))
 
 
@@ -256,10 +258,13 @@ func quit_pressed() -> void:
 
 
 func _refresh_main() -> void:
+	var step: int = main.plan_step()
+	_plan_button.set_text(tr("Plan\n%d von %d") % [step + 1, main.PLAN.size()])
+	_plan_button.set_symbol(str(main.PLAN[step][0]))
 	var c: Dictionary = main.challenge()
 	var best: int = main.store.best_on(main.CHALLENGE, StatsStore.today())
-	_hint.text = "Heutige Challenge: %s\n%s" % [c["name"],
-		"%s · %s" % [c["track"]["title"], c["text"]] if best == 0 else "Geschafft! Bestwert heute: %s" % points(best)]
+	_hint.text = tr("Heutige Challenge: %s\n%s") % [tr(c["name"]),
+		"%s · %s" % [c["track"]["title"], tr(c["text"])] if best == 0 else tr("Geschafft! Bestwert heute: %s") % points(best)]
 	_refresh_stats()
 
 
@@ -273,16 +278,16 @@ func _refresh_stats() -> void:
 	_stats_panel.add_child(glass)
 	var week := store.week_minutes()
 	var goal := store.weekly_goal_min
-	var days_text := "Tag" if store.streak() == 1 else "Tage"
+	var days_text := tr("Tag") if store.streak() == 1 else tr("Tage")
 	_text(_stats_panel, "STATISTIK", 52, Fx.MUTED, Vector3(0, 0.78, 0))
-	_text(_stats_panel, "%d %s in Folge" % [store.streak(), days_text], 84, Fx.TEXT, Vector3(0, 0.66, 0))
-	var line := "%d Trainings · %d kcal" % [store.sessions.size(), int(store.total_kcal())]
+	_text(_stats_panel, tr("%d %s in Folge") % [store.streak(), days_text], 84, Fx.TEXT, Vector3(0, 0.66, 0))
+	var line := tr("%d Trainings · %d kcal") % [store.sessions.size(), int(store.total_kcal())]
 	if store.best_speed() > 0.0:
-		line += "\nHärtester Schlag: %d km/h" % roundi(store.best_speed() * 3.6)
+		line += tr("\nHärtester Schlag: %d km/h") % roundi(store.best_speed() * 3.6)
 	_text(_stats_panel, line, 48, Fx.MUTED, Vector3(0, 0.51, 0))
 
 	# Weekly goal progress bar.
-	_text(_stats_panel, "Diese Woche: %d / %d Min" % [int(week), goal], 48, Fx.TEXT, Vector3(0, 0.36, 0))
+	_text(_stats_panel, tr("Diese Woche: %d / %d Min") % [int(week), goal], 48, Fx.TEXT, Vector3(0, 0.36, 0))
 	var bar_w := 0.9
 	var frac := clampf(week / maxf(1.0, goal), 0.0, 1.0)
 	_bar(_stats_panel, Vector2(bar_w, 0.035), Color("2a2440"), Vector3(0, 0.29, 0))
@@ -341,7 +346,7 @@ func _refresh_free() -> void:
 	title.font = bold_font()
 	var best: int = main.store.best_score(free_kind())
 	_text(_free_panel, "%d BPM  ·  %s  ·  %s" % [int(t["bpm"]), Game._fmt(t["length"]),
-		"Bestwert %s" % points(best) if best > 0 else "noch nicht gespielt"], 56, Fx.TEXT, Vector3(0, 0.12, 0), 0.0018)
+		tr("Bestwert %s") % points(best) if best > 0 else tr("noch nicht gespielt")], 56, Fx.TEXT, Vector3(0, 0.12, 0), 0.0018)
 	# The song's shape: one bar per section, taller = more energy.
 	var total := 0.0
 	for s in t["sections"]:
@@ -353,8 +358,8 @@ func _refresh_free() -> void:
 		var hgt := 0.08 + e * 0.12
 		_bar(_free_panel, Vector2(w - 0.02, hgt), [Color("475569"), Fx.LEFT, VIOLET, Fx.RIGHT][e], Vector3(x + w / 2.0, -0.5 + hgt / 2.0, 0))
 		x += w
-	_free_mode_button.set_text("Modus:\n%s" % MapGen.MODE_NAMES[FREE_MODES[free_mode]])
-	_free_level_button.set_text("Stufe:\n%s" % Settings.LEVEL_NAMES[free_level])
+	_free_mode_button.set_text(tr("Modus:\n%s") % tr(MapGen.MODE_NAMES[FREE_MODES[free_mode]]))
+	_free_level_button.set_text(tr("Stufe:\n%s") % tr(Settings.LEVEL_NAMES[free_level]))
 	main.preview(t, FREE_MODES[free_mode])
 
 
@@ -384,7 +389,7 @@ func _build_settings() -> void:
 	_slider(t, 1, "Gewicht", [Settings.MIN_WEIGHT, Settings.MAX_WEIGHT, 1],
 		func(): return set.weight, func(v: float): set.weight = roundi(v), func(v: float): return "%d kg" % v)
 	_slider(t, 2, "Wochenziel", [15, 300, 15],
-		func(): return main.store.weekly_goal_min, func(v: float): main.store.set_goal(roundi(v)), func(v: float): return "%d Min" % v)
+		func(): return main.store.weekly_goal_min, func(v: float): main.store.set_goal(roundi(v)), func(v: float): return tr("%d Min") % v)
 	_text(t, "Das Gewicht zählt nur für die geschätzten Kalorien.\nAlles bleibt auf diesem Gerät.", 46, Fx.MUTED, Vector3(0, ROWS[3], 0), 0.0018)
 
 	t = _tab_nodes["Training"]
@@ -397,11 +402,21 @@ func _build_settings() -> void:
 			_refresh_lengths())
 	_switches(t, 2, "Inhalt", [["Ausweichen", "dodging"], ["Kniebeugen", "squats"]])
 	_switches(t, 3, "", [["Posen", "poses"], ["Deckung", "guards"]])
-	_switches(t, 4, "Verlauf", [["Passt sich an", "adaptive"]])
+	_switches(t, 4, "Verlauf", [["Passt sich an", "adaptive"], ["Kombis", "combos"]])
 
 	t = _tab_nodes["Ton"]
 	_slider(t, 0, "Musik", [0, 10, 1], func(): return set.music, func(v: float): set.music = roundi(v), func(v: float): return "%d" % v)
 	_slider(t, 1, "Effekte", [0, 10, 1], func(): return set.sfx, func(v: float): set.sfx = roundi(v), func(v: float): return "%d" % v)
+	_slider(t, 2, "Stimme", [0, 10, 1], func(): return set.voice, func(v: float): set.voice = roundi(v), func(v: float): return "%d" % v)
+	_choices(t, 3, "Ansagen", [["Aus", ""], ["English", "en"], ["Deutsch", "de"]], func(): return set.coach, func(v):
+		set.coach = v
+		main.coach.hush()
+		main.coach.language = v
+		main.coach.say("level_up"))
+	_choices(t, 4, "Sprache", Lang.NAMES.keys().map(func(l): return [Lang.NAMES[l], l]), func(): return set.language, func(v):
+		set.language = v
+		Lang.setup(v)
+		rebuild.call_deferred())
 
 	t = _tab_nodes["Grafik"]
 	_choices(t, 0, "Pixel", Settings.RESOLUTIONS.map(func(r): return ["Standard" if r == 0 else "%d %%" % roundi(100.0 * r / Settings.DISPLAY), r]),
@@ -490,7 +505,7 @@ func _switches(parent: Node3D, row: int, text: String, options: Array) -> void:
 		var b := _chip(parent, "", Vector2(0.91, 0.17), Fx.WARN, Vector2(-0.04 + i * 0.96, ROWS[row]), func(): _change(func(): main.settings.set(key, not main.settings.get(key))))
 		_updaters.append(func():
 			b.selected = main.settings.get(key)
-			b.set_text("%s: %s" % [options[i][0], "An" if b.selected else "Aus"]))
+			b.set_text("%s: %s" % [tr(options[i][0]), tr("An") if b.selected else tr("Aus")]))
 
 
 ## A minus button at x0 and a plus button at x1.
@@ -562,7 +577,7 @@ func _refresh_look() -> void:
 	for what: String in look_chips:
 		for id: String in look_chips[what]:
 			look_chips[what][id].selected = id == set.get(what)
-	_lean_label.text = "Winkel %d°" % set.glove_lean
+	_lean_label.text = tr("Winkel %d°") % set.glove_lean
 	_show_preview("glove", _glove_preview())
 	_show_preview("orb", _orb_preview())
 	_show_preview("obstacle", _obstacle_preview("slant"))
@@ -648,25 +663,26 @@ func fill_results(kind: String, t: Dictionary, best_before: int) -> void:
 	halo.position = Vector3(-1.32, 0.02, -0.05)
 	_results_panel.add_child(halo)
 	_text(_results_panel, "RANG", 44, Fx.MUTED, Vector3(-1.32, 0.52, 0), 0.0018)
-	_text(_results_panel, kind, 64, Fx.TEXT, Vector3(0.38, 0.6, 0), 0.0018)
+	_text(_results_panel, Lang.parts(kind), 64, Fx.TEXT, Vector3(0.38, 0.6, 0), 0.0018)
 
 	var hits: int = t["perfect"] + t["good"] + t["ok"]
 	var dodged: int = t["dodges"] + t.get("guards_ok", 0) + t.get("poses_ok", 0)
 	var to_dodge: int = t["obstacles"] + t.get("guards", 0) + t.get("poses", 0)
 	var tiles := [
 		[points(t["score"]), "NEUER REKORD!" if t["score"] > best_before else "Punkte"],
-		["%d %%" % roundi(100.0 * hits / maxf(1.0, t["punches"])), "%d von %d getroffen" % [hits, t["punches"]]],
+		["%d %%" % roundi(100.0 * hits / maxf(1.0, t["punches"])), tr("%d von %d getroffen") % [hits, t["punches"]]],
 		[str(t["max_combo"]), "beste Combo"],
 		["%d km/h" % roundi(float(t.get("top_speed", 0.0)) * 3.6), "härtester Schlag"],
-		["%d / %d" % [dodged, to_dodge], "ausgewichen"],
-		["%d kcal" % int(t["kcal"]), "in %s (geschätzt)" % Game._fmt(t["seconds"])],
+		["%d / %d" % [dodged, to_dodge], "ausgewichen"] if to_dodge > 0 or t.get("combos", 0) == 0 else
+			["%d / %d" % [t["combos_ok"], t["combos"]], "saubere Kombis"],
+		["%d kcal" % int(t["kcal"]), tr("in %s (geschätzt)") % Game._fmt(t["seconds"])],
 	]
 	for i in tiles.size():
 		var pos := Vector3(-0.52 + (i % 3) * 0.9, 0.32 - (i / 3) * 0.44, 0)
 		var special: bool = tiles[i][1] == "NEUER REKORD!"
 		_text(_results_panel, tiles[i][0], 92, Fx.WARN if special else Color.WHITE, pos, 0.0018)
 		_text(_results_panel, tiles[i][1], 50, Fx.WARN if special else Fx.MUTED, pos + Vector3(0, -0.14, 0), 0.0018)
-	_text(_results_panel, "%d %s in Folge  ·  Woche: %d / %d Min" % [store.streak(), "Tag" if store.streak() == 1 else "Tage",
+	_text(_results_panel, tr("%d %s in Folge  ·  Woche: %d / %d Min") % [store.streak(), tr("Tag") if store.streak() == 1 else tr("Tage"),
 		int(store.week_minutes()), store.weekly_goal_min], 50, Fx.TEXT, Vector3(0.38, -0.57, 0), 0.0018)
 
 
@@ -675,6 +691,6 @@ static func points(n: int) -> String:
 	var s := str(n)
 	var out := ""
 	while s.length() > 3:
-		out = "." + s.right(3) + out
+		out = ("," if Lang.english() else ".") + s.right(3) + out
 		s = s.left(-3)
 	return s + out

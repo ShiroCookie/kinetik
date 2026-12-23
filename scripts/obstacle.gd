@@ -114,7 +114,7 @@ func _build_laser() -> void:
 		for sx: float in [-1.0, 1.0]:
 			_tower(sx * HALF_WIDTH, bottom_at(sx * HALF_WIDTH) + 0.5)
 		if type == "slant":
-			text = "SCHRÄG · NACH %s" % ("RECHTS" if side == "L" else "LINKS")
+			text = "SCHRÄG · NACH RECHTS" if side == "L" else "SCHRÄG · NACH LINKS"
 	var l := Fx.label(text, 80, PoseWall.DANGER.lightened(0.4), 0.0024)
 	l.position = label_at
 	add_child(l)

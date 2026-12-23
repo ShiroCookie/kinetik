@@ -32,6 +32,12 @@ var squats := true
 var guards := true
 ## Length of the three trainings on the main page, see LENGTHS.
 var lengths := 1
+## Combination blocks in the trainings.
+var combos := true
+## Language of the texts and of the announcements ("" = none).
+var language := "de"
+var coach := "en"
+var voice := 8
 ## Looks, see Skins.
 var glove := "armor"
 var orb := "core"
@@ -68,6 +74,10 @@ func load_file(p_path := PATH) -> void:
 		squats = bool(d.get("squats", squats))
 		guards = bool(d.get("guards", guards))
 		lengths = clampi(int(d.get("lengths", lengths)), 0, LENGTHS.size() - 1)
+		combos = bool(d.get("combos", combos))
+		language = _choice(d, "language", language, Lang.NAMES)
+		coach = _choice(d, "coach", coach, {"": 0, "en": 0, "de": 0})
+		voice = clampi(int(d.get("voice", voice)), 0, 10)
 		glove = _choice(d, "glove", glove, Skins.GLOVES)
 		orb = _choice(d, "orb", orb, Skins.ORBS)
 		obstacle = _choice(d, "obstacle", obstacle, Skins.OBSTACLES)
@@ -106,7 +116,9 @@ func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height,
-			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "lengths": lengths, "glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses, "foveation": foveation,
+			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "lengths": lengths,
+			"combos": combos, "language": language, "coach": coach, "voice": voice,
+			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses": poses, "foveation": foveation,
 			"resolution": resolution, "smoothing": smoothing, "refresh": refresh}, " "))
 
 
@@ -116,7 +128,7 @@ static func setup_buses() -> void:
 	if AudioServer.get_bus_index("Sfx") >= 0:
 		return
 	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
-	for bus_name: String in ["Music", "Sfx"]:
+	for bus_name: String in ["Music", "Sfx", "Voice"]:
 		var i := AudioServer.bus_count
 		AudioServer.add_bus(i)
 		AudioServer.set_bus_name(i, bus_name)
@@ -133,7 +145,7 @@ static func setup_buses() -> void:
 
 
 func apply_audio() -> void:
-	for entry: Array in [["Music", music, -4.0], ["Sfx", sfx, 0.0]]:
+	for entry: Array in [["Music", music, -4.0], ["Sfx", sfx, 0.0], ["Voice", voice, 0.0]]:
 		var i := AudioServer.get_bus_index(entry[0])
 		AudioServer.set_bus_mute(i, entry[1] == 0)
 		# 3 dB per step; 8 is the default loudness.

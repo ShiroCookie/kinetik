@@ -39,6 +39,12 @@ var adaptive := false
 var _maps := {}
 var _base_level := 2
 var _next_check := 0.0
+var mode := ""
+## The combination practised now, and how many punches each one still needs.
+var _combo_id := -1
+var _groups := {}
+var combo_label: Label3D
+var _told_end := false
 var _seen := 0
 var _hit := 0
 var _count := 99
@@ -64,6 +70,8 @@ var stats := {
 	"guards_ok": 0,
 	"poses": 0,
 	"poses_ok": 0,
+	"combos": 0,
+	"combos_ok": 0,
 	"top_speed": 0.0,
 	"kcal": 0.0,
 	"seconds": 0.0,
@@ -74,8 +82,9 @@ var stats := {
 ## e.g. "Block 2 / 6". lead_in: seconds of countdown before the music.
 ## options: "adaptive" (bool), "without" (see MapGen.generate()),
 ## "modifier" (see MapGen.MODIFIERS), "seed".
-func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info := "", lead_in := LEAD_IN, options := {}) -> void:
+func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info := "", lead_in := LEAD_IN, options := {}) -> void:
 	main = p_main
+	mode = p_mode
 	map = track
 	block_info = info
 	song_time = -lead_in
@@ -90,7 +99,7 @@ func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info :
 		_maps[i] = MapGen.generate(track, mode, i, seed, modifier, options.get("without", []))
 	events = _maps[level]
 	length = float(track["length"])
-	stats["title"] = "%s · %s" % [track["title"], MapGen.MODE_NAMES[mode]]
+	stats["title"] = "%s · %s" % [track["title"], tr(MapGen.MODE_NAMES[mode])]
 
 	music = AudioStreamPlayer.new()
 	_stream = make_stream(track)
@@ -109,6 +118,9 @@ func start(p_main: Node, track: Dictionary, mode: String, intensity: int, info :
 	next_label = Fx.label("", 60, Fx.TEXT, 0.0024)
 	next_label.position = Vector3(0, h * 1.25, -3.0)
 	add_child(next_label)
+	combo_label = Fx.label("", 90, Fx.WARN, 0.0026)
+	combo_label.position = Vector3(0, h * 1.32, -3.4)
+	add_child(combo_label)
 	big = Fx.label("", 160, Fx.TEXT, 0.003)
 	big.position = Vector3(0, h * 0.95, -3.0)
 	add_child(big)
@@ -159,6 +171,9 @@ func _process(delta: float) -> void:
 	_adapt()
 	_update_boost(delta)
 	_update_kcal(delta)
+	if not _told_end and length > 60.0 and not mode in ["warmup", "cooldown"] and song_time > length - 30.0:
+		_told_end = true
+		main.coach.say("sec30")
 	_update_hud()
 	if next_idx >= events.size() and targets.is_empty() and obstacles.is_empty() and guards.is_empty() and poses.is_empty() and song_time > length:
 		done = true
@@ -226,6 +241,7 @@ func _set_level(to: int) -> void:
 	events = kept + (_maps[to] as Array).filter(func(e): return e["t"] >= switch_at)
 	var up := to > level
 	level = to
+	main.coach.say("level_up" if up else "level_down")
 	_announce("STUFE HOCH" if up else "ETWAS RUHIGER", Fx.WARN if up else Fx.LEFT)
 	if up:
 		sounds.arpeggio(song_time, 6)
@@ -246,6 +262,7 @@ func _spawn() -> void:
 		var h: float = main.player_height
 		if e["type"] == "guard":
 			stats["guards"] += 1
+			main.coach.call_out("guard")
 			var g := Guard.new()
 			g.setup(t, h * 0.93)
 			g.position.z = SPAWN_Z
@@ -253,6 +270,8 @@ func _spawn() -> void:
 			guards.append(g)
 		elif e["type"] == "pose":
 			stats["poses"] += 1
+			if stats["poses"] == 1:
+				main.coach.say("pose")
 			var p := PoseWall.new()
 			p.setup(e["pose"], t, h)
 			p.position.z = SPAWN_Z
@@ -262,17 +281,43 @@ func _spawn() -> void:
 			stats["punches"] += 1
 			var target := Target.new()
 			target.setup(e["hand"], e["kind"], t)
+			target.group = e.get("group", -1)
+			if target.group >= 0 and not _groups.has(target.group):
+				stats["combos"] += 1
+				_groups[target.group] = e["of"]
 			target.base = Target.hit_point(e["hand"], e["kind"]) + Vector3(float(e.get("x", 0.0)), h * 0.8 + float(e.get("y", 0.0)), 0)
 			add_child(target)
 			target.move_to(t - song_time, _speed())
 			_link_double(target)
 			targets.append(target)
+		elif e["type"] == "call":
+			_call_combo(e["combo"])
 		else:
 			stats["obstacles"] += 1
 			var o := Obstacle.new()
 			o.setup(e["type"], e.get("side", "L"), t, h * 0.8)
 			add_child(o)
 			obstacles.append(o)
+
+
+func _call_combo(id: int) -> void:
+	if id == _combo_id:
+		return
+	_combo_id = id
+	combo_label.text = MapGen.COMBOS[id][0]
+	main.coach.call_out("combo_%d" % id)
+
+
+## A combination is clean if every punch had the right hand and direction.
+func _count_combo(target: Target, rating: String) -> void:
+	if target.group < 0 or rating == "ok":
+		return
+	_groups[target.group] -= 1
+	if _groups[target.group] == 0:
+		stats["combos_ok"] += 1
+		stats["score"] += 400 * _multiplier()
+		Fx.popup(self, target.global_position + Vector3(0, 0.2, 0), "KOMBI!", Fx.GOOD, 100)
+		sounds.arpeggio(song_time, 3)
 
 
 ## Connects two straight targets that must be hit at the same time.
@@ -331,7 +376,7 @@ func _try_hit(target: Target, hand: Hand) -> bool:
 	stats["score"] += points * _multiplier()
 	var texts := {"perfect": "PERFEKT", "good": "GUT", "ok": hit["hint"]}
 	var colors := {"perfect": target.color, "good": Fx.GOOD, "ok": Fx.MUTED}
-	var text: String = texts[rating]
+	var text: String = tr(texts[rating])
 	# A new hardest punch of this block gets its speed shown.
 	if spd > float(stats["top_speed"]):
 		if stats["max_combo"] > 8 and spd > 3.0:
@@ -341,6 +386,7 @@ func _try_hit(target: Target, hand: Hand) -> bool:
 	Fx.shatter(self, target.global_position, target.color, hand.velocity, clampf(spd / 5.0, 0.2, 1.0))
 	hand.rumble(0.9 if rating == "perfect" else 0.5, 0.07)
 	sounds.hit(rating, hand.side, spd, song_time, target.hit_time)
+	_count_combo(target, rating)
 	target.vanish(true)
 	return true
 
@@ -459,8 +505,10 @@ func _add_combo() -> void:
 		_announce("×%d" % _multiplier(), [Fx.MUTED, Fx.LEFT, Fx.GOOD, Fx.WARN][_multiplier() - 1])
 		sounds.arpeggio(song_time, 3)
 	elif combo in [50, 100] or combo % 200 == 0:
-		_announce("%der COMBO!" % combo, Fx.WARN)
+		_announce(tr("%der COMBO!") % combo, Fx.WARN)
 		main.arena.cheer()
+		if combo in [50, 100]:
+			main.coach.say("streak_%d" % combo)
 		sounds.arpeggio(song_time, 6)
 
 
@@ -488,7 +536,7 @@ func _update_kcal(delta: float) -> void:
 func _update_hud() -> void:
 	var t := maxf(song_time, 0.0)
 	hud.refresh(stats["score"], _multiplier(), stats["combo"], _fmt(maxf(length - t, 0.0)), t / length,
-			"%s  ·  %d kcal  ·  %d FPS" % [Settings.LEVEL_NAMES[level], int(stats["kcal"]), Engine.get_frames_per_second()])
+			"%s  ·  %d kcal  ·  %d FPS" % [tr(Settings.LEVEL_NAMES[level]), int(stats["kcal"]), Engine.get_frames_per_second()])
 	for hand in main.hands.values():
 		hand.set_charge((_multiplier() - 1) / 3.0)
 	next_label.visible = song_time < 0.0
@@ -499,7 +547,7 @@ func _update_hud() -> void:
 			sounds.countdown(false)
 		_count = n
 		if block_info != "":
-			next_label.text = "%s\nAls Nächstes: %s" % [block_info, stats["title"]]
+			next_label.text = tr("%s\nAls Nächstes: %s") % [block_info, stats["title"]]
 	elif song_time < 0.8:
 		big.text = "LOS!"
 		if _count != 0:
