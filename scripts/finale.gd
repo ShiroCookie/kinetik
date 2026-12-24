@@ -311,9 +311,8 @@ func _start() -> void:
 
 ## Comes down from the sky and gets slower and slower, x: 0..1.
 func _fly(x: float) -> void:
-	var head: Vector3 = _game.main.head.global_position
 	# In front of the chest, wherever the player stands now.
-	_centre = Vector3(clampf(head.x, -0.4, 0.4), _game.main.player_height * 0.77, clampf(head.z, -0.4, 0.4) - REACH - _radius)
+	_centre = _game.stand() + Vector3(0, _game.main.player_height * 0.77, -REACH - _radius)
 	_orb.position = _centre + Vector3(0, 7, -40) * pow(1.0 - x, 3.0)
 
 

@@ -11,6 +11,8 @@ const SPAWN_Z := -16.0
 ## Where targets are when they should be hit (in front of the player).
 const HIT_Z := -0.55
 const LEAD_IN := 3.0
+## So far exercises and finale follow a player who walks away from the middle.
+const DRIFT := 0.4
 ## Extra points for a clean punch right on the beat.
 const BEAT_POINTS := 50
 
@@ -186,6 +188,12 @@ func abort() -> void:
 	done = true
 	music.stop()
 	finished.emit(stats)
+
+
+## The floor below the player's head.
+func stand() -> Vector3:
+	var head: Vector3 = main.head.global_position
+	return Vector3(clampf(head.x, -DRIFT, DRIFT), 0, clampf(head.z, -DRIFT, DRIFT))
 
 
 ## Freezes the block (music, targets, clock) until resumed.

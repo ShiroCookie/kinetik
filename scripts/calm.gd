@@ -114,8 +114,15 @@ func _place_board() -> void:
 
 ## Below the shoulders, which are a bit behind the eyes.
 func _body_spot() -> Vector3:
-	var head: Vector3 = game.main.head.global_position
-	return Vector3(clampf(head.x, -0.4, 0.4), 0, clampf(head.z, -0.4, 0.4) + Reach.BEHIND * game.main.player_height)
+	return game.stand() + Vector3(0, 0, Reach.BEHIND * game.main.player_height)
+
+
+## Where the exercises are one frame later. Leaning into a stretch must not move
+## the goal.
+static func follow(from: Vector3, to: Vector3, running: Array[Flow], now: float, delta: float) -> Vector3:
+	if running.any(func(f): return f.leaning(now)):
+		return from
+	return from.lerp(to, 1.0 - exp(-delta * FOLLOW))
 
 
 func idle() -> bool:
@@ -139,8 +146,7 @@ func spawn(e: Dictionary) -> void:
 
 func update(delta: float) -> void:
 	var now := game.song_time
-	if not flows.any(func(f): return f.leaning(now)):
-		_stand = _stand.lerp(_body_spot(), 1.0 - exp(-delta * FOLLOW))
+	_stand = follow(_stand, _body_spot(), flows, now, delta)
 	_place_board()
 	_measure(delta)
 	if not _next.is_empty() and now > float(_next["t"]) - ANNOUNCE:
@@ -164,15 +170,15 @@ func _measure(delta: float) -> void:
 	if _reach == null:
 		return
 	var hands: Dictionary = game.main.hands
-	var over: bool = game.song_time > -0.5
-	if _reach.look(game.main.head.global_position, hands["L"].global_position, hands["R"].global_position, delta) or over and _reach.arm > 0.0:
+	var settled := _reach.look(game.main.head.global_position, hands["L"].global_position, hands["R"].global_position, delta)
+	if not settled and game.song_time <= -0.5:
+		return
+	# If nobody did it, the usual length has to do, next time it asks again.
+	if _reach.arm > 0.0:
 		_show_exercise({"text": "PASST!", "hint": "Die Übungen richten sich jetzt nach deinen Armen"})
 		game.sounds.arpeggio(game.song_time, 3)
 		game.main.set_arm(_reach.arm)
-		_reach = null
-	elif over:
-		# Nobody did it: the usual length has to do, next time it asks again.
-		_reach = null
+	_reach = null
 
 
 func _show_exercise(e: Dictionary) -> void:

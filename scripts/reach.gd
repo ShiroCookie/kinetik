@@ -6,8 +6,9 @@ extends RefCounted
 ## From the middle of the body to the shoulder, and its height, as a share of
 ## the body height.
 const SHOULDER := Vector2(0.1, 0.82)
-## So far the shoulders are behind the eyes, as a share of the body height.
+## So far the shoulders are behind and below the eyes, as a share of the body height.
 const BEHIND := 0.06
+const BELOW := 0.11
 ## Shoulder to fist as a share of the body height, as long as nobody measured.
 const USUAL := 0.35
 const SHORTEST := 0.28
@@ -31,8 +32,9 @@ var _height := 1.75
 ## [arm length, seconds] of the last frames.
 var _recent: Array = []
 var _time := 0.0
-## Seconds since the arms last became longer, and how long they were then.
-var _since := 0.0
+## Seconds since the arms last became longer, -INF = nothing measured yet, and
+## how long they were then.
+var _since := -INF
 var _grown := 0.0
 
 
@@ -52,7 +54,7 @@ func look(head: Vector3, left: Vector3, right: Vector3, delta: float) -> bool:
 	if length == 0.0:
 		_recent.clear()
 		_time = 0.0
-		return _settled()
+		return _since > SETTLED
 	_recent.append([length, delta])
 	_time += delta
 	while _time - _recent[0][1] >= STEADY:
@@ -63,23 +65,17 @@ func look(head: Vector3, left: Vector3, right: Vector3, delta: float) -> bool:
 		if arm > _grown + GROWTH:
 			_grown = arm
 			_since = 0.0
-	return _settled()
-
-
-func _settled() -> bool:
-	return arm > 0.0 and _since > SETTLED
+	return _since > SETTLED
 
 
 ## 0 if this is not somebody holding both arms out to the sides.
 func _length(head: Vector3, left: Vector3, right: Vector3) -> float:
-	var shoulder := head.y - 0.11 * _height
+	var shoulder := head.y - BELOW * _height
 	if absf(left.y - shoulder) > LEVEL * _height or absf(right.y - shoulder) > LEVEL * _height:
 		return 0.0
 	var middle := (left + right) / 2.0 - head
 	var way := Vector3(right.x - left.x, 0, right.z - left.z).normalized()
-	middle.y = 0.0
-	var aside := middle.dot(way)
-	if absf(aside) > MIDDLE * _height or (middle - way * aside).length() > DEPTH * _height:
+	if absf(middle.dot(way)) > MIDDLE * _height or absf(middle.dot(way.cross(Vector3.UP))) > DEPTH * _height:
 		return 0.0
 	var length := left.distance_to(right) / 2.0 - SHOULDER.x * _height
 	return length if length > SHORTEST * _height and length < LONGEST * _height else 0.0
