@@ -98,6 +98,7 @@ func _init() -> void:
 	print("CALM different warm-ups and cool-downs: ", kinds.size())
 	print("CALM actions per second: ", most, "  at most %.0f degrees to the side, %.0f up  farthest: %.2f of the arm  fastest light: " % [widest, highest, farthest], fastest)
 	_follow(tracks)
+	_catch_up(tracks)
 	_measure()
 	for p: String in problems:
 		print("CALM FAIL %s (%d times)" % [p, problems[p]])
@@ -137,6 +138,30 @@ func _follow(tracks: Array) -> void:
 	print("CALM late and inexact hand: at least %.2f of the beads, resting hand: at most %.2f" % [worst, resting])
 
 
+## Whoever takes a step to the side finds the exercises in place again soon. While
+## leaning into a stretch they stay where they are.
+func _catch_up(tracks: Array) -> void:
+	for mode: String in ["warmup", "cooldown"]:
+		var own: Dictionary = tracks.filter(func(t): return t["role"] == mode)[0]
+		for seed in 20:
+			var flows: Array[Flow] = []
+			for e in MapGen.generate(own, mode, 1, seed):
+				if e["type"] == "flow":
+					var f := Flow.new()
+					f.setup(e, 1.75, 0.61, 15.0 / float(own["bpm"]))
+					flows.append(f)
+			for step_at in range(4, 80, 3):
+				var off := 0.3
+				var now := float(step_at)
+				while now < step_at + 8.0:
+					if not flows.any(func(f): return f.leaning(now)):
+						off *= exp(-Calm.FOLLOW / 20.0)
+					now += 1.0 / 20.0
+				_check(off < 0.1, "%s: exercises stay behind (%.2f m)" % [mode, off])
+			for f in flows:
+				f.free()
+
+
 ## Measuring the arms: right for all bodies and directions, and only with both
 ## arms really out.
 func _measure() -> void:
@@ -144,14 +169,21 @@ func _measure() -> void:
 		for share: float in ARMS:
 			for turn: float in [0.0, 0.7]:
 				var way := Vector3.RIGHT.rotated(Vector3.UP, turn)
-				var head := Vector3(0.1, h * 0.93, 0.2)
+				# The eyes are ahead of the shoulders, open arms a bit behind them.
+				var body := Vector3(0.1, h * 0.93, 0.2)
+				var head := body + way.cross(Vector3.UP) * -0.1
 				var fist := func(side: float, length: float, drop: float) -> Vector3:
-					return head + way * side * (0.1 * h + length * h) + Vector3(0, -0.11 * h - drop, 0)
+					return body + way.cross(Vector3.UP) * 0.1 + way * side * (0.1 * h + length * h) + Vector3(0, -0.11 * h - drop, 0)
 				var r := Reach.new(h)
-				# Arms swing up, stay out, one glitch, then down.
-				for i in 200:
-					var out := clampf(i / 60.0, 0.0, 1.0) * share + (0.3 if i == 90 else 0.0)
-					r.look(head, fist.call(-1.0, out, 0.03), fist.call(1.0, out, 0.0), 1.0 / 72.0)
+				# Arms come up slowly and get straight, stay out, one glitch. The game
+				# takes what is there when look() says so.
+				var known := false
+				for i in 500:
+					var out := lerpf(0.5, 1.0, clampf(i / 150.0, 0.0, 1.0)) * share + (0.3 if i == 220 else 0.0)
+					if r.look(head, fist.call(-1.0, out, 0.03), fist.call(1.0, out, 0.0), 1.0 / 72.0):
+						known = true
+						break
+				_check(known, "arms never measured")
 				_check(absf(r.arm - share * h) < 0.02, "arms measured wrong: %.2f instead of %.2f" % [r.arm, share * h])
 				for wrong: Array in [[share, 0.5, share, 0.5], [0.12, 0.0, 0.12, 0.0], [share, 0.0, 0.05, 0.0]]:
 					r = Reach.new(h)

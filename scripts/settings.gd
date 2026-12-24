@@ -95,7 +95,8 @@ func load_file(p_path := PATH) -> void:
 		level = clampi(int(d.get("level", level)), 1, 3)
 		adaptive = bool(d.get("adaptive", adaptive))
 		height = float(d.get("height", 0.0))
-		arm = float(d.get("arm", 0.0))
+		# The old entry "arm" was measured too short, so everybody measures again.
+		arm = float(d.get("arm_length", 0.0))
 		weight = clampi(int(d.get("weight", weight)), MIN_WEIGHT, MAX_WEIGHT)
 		dodging = bool(d.get("dodging", dodging))
 		squats = bool(d.get("squats", squats))
@@ -170,7 +171,7 @@ func apply_look() -> void:
 func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height, "arm": arm,
+		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height, "arm_length": arm,
 			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "power": power, "weave": weave, "lengths": lengths,
 			"combos": combos, "focus": focus, "world": world, "language": language, "coach": coach, "voice": voice,
 			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses_wanted": poses, "foveation": foveation,

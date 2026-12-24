@@ -197,6 +197,12 @@ func complete(now: float) -> bool:
 	return collected == _points.size() and (now >= end() or length <= 0.0)
 
 
+## Is the player leaning into a stretch? Then the goal must not follow the head.
+## Only then: whoever has taken a step must find the lights in place again.
+func leaning(now: float) -> bool:
+	return hold > 0.0 and now > start + length * 0.5 and now < end()
+
+
 func end() -> float:
 	return start + length + hold
 

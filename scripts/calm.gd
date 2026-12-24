@@ -24,6 +24,8 @@ const LARGER := 1.5
 const SHOULDERS := 0.72
 ## The figure stays so many seconds after the last light.
 const LINGER := 1.0
+## How fast the exercises follow a player who has moved.
+const FOLLOW := 0.7
 
 var game: Game
 var flows: Array[Flow] = []
@@ -67,7 +69,7 @@ func setup(p_game: Game) -> void:
 	# The names of combinations stand where the hint would be.
 	game.combo_label.position = _hint.position + Vector3(0, -0.05, 0)
 	game.combo_label.outline_size = 26
-	_stand = _head_spot()
+	_stand = _body_spot()
 	_board = Node3D.new()
 	_board.scale = Vector3.ONE * LARGER
 	add_child(_board)
@@ -107,12 +109,13 @@ func _build_ring(h: float) -> void:
 ## Puts the player's shoulders on the board where they are easy to see.
 func _place_board() -> void:
 	var h: float = game.main.player_height
-	_board.position = _stand + Vector3(0, h * (SHOULDERS - LARGER * Reach.SHOULDER.y), -AWAY)
+	_board.position = _stand + Vector3(0, h * (SHOULDERS - LARGER * Reach.SHOULDER.y), -Reach.BEHIND * h - AWAY)
 
 
-func _head_spot() -> Vector3:
+## Below the shoulders, which are a bit behind the eyes.
+func _body_spot() -> Vector3:
 	var head: Vector3 = game.main.head.global_position
-	return Vector3(clampf(head.x, -0.4, 0.4), 0, clampf(head.z, -0.4, 0.4))
+	return Vector3(clampf(head.x, -0.4, 0.4), 0, clampf(head.z, -0.4, 0.4) + Reach.BEHIND * game.main.player_height)
 
 
 func idle() -> bool:
@@ -136,9 +139,8 @@ func spawn(e: Dictionary) -> void:
 
 func update(delta: float) -> void:
 	var now := game.song_time
-	# Leaning into a stretch must not move the goal.
-	if not flows.any(func(f): return f.length > 0.0 and f.start < now):
-		_stand = _stand.lerp(_head_spot(), 1.0 - exp(-delta * 0.7))
+	if not flows.any(func(f): return f.leaning(now)):
+		_stand = _stand.lerp(_body_spot(), 1.0 - exp(-delta * FOLLOW))
 	_place_board()
 	_measure(delta)
 	if not _next.is_empty() and now > float(_next["t"]) - ANNOUNCE:
@@ -162,12 +164,13 @@ func _measure(delta: float) -> void:
 	if _reach == null:
 		return
 	var hands: Dictionary = game.main.hands
-	if _reach.look(game.main.head.global_position, hands["L"].global_position, hands["R"].global_position, delta):
+	var over: bool = game.song_time > -0.5
+	if _reach.look(game.main.head.global_position, hands["L"].global_position, hands["R"].global_position, delta) or over and _reach.arm > 0.0:
 		_show_exercise({"text": "PASST!", "hint": "Die Übungen richten sich jetzt nach deinen Armen"})
 		game.sounds.arpeggio(game.song_time, 3)
 		game.main.set_arm(_reach.arm)
 		_reach = null
-	elif game.song_time > -0.5:
+	elif over:
 		# Nobody did it: the usual length has to do, next time it asks again.
 		_reach = null
 
