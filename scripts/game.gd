@@ -628,10 +628,11 @@ func _update_hud() -> void:
 			"%s  ·  %d kcal  ·  %d FPS" % [tr(Settings.LEVEL_NAMES[level]), int(stats["kcal"]), Engine.get_frames_per_second()])
 	for hand in main.hands.values():
 		hand.set_charge((_multiplier() - 1) / 3.0)
-	next_label.visible = song_time < 0.0
+	next_label.visible = song_time < 0.0 and not (calm and calm.asked)
 	if song_time < 0.0:
 		var n := ceili(-song_time)
-		big.text = str(n)
+		# In a longer countdown only the end matters.
+		big.text = str(n) if n <= 3 or calm == null else ""
 		if n != _count and n <= 3:
 			sounds.countdown(false)
 		_count = n

@@ -26,6 +26,7 @@ const MAX_HEIGHT := 2.2
 const EYE_SECONDS := 3.0
 ## True while the player should stand straight for the measurement.
 var measuring := false
+var _reach: Reach
 var _menus_outdated := false
 var _eyes := []
 var _eyes_time := 0.0
@@ -459,17 +460,20 @@ func end_session_early() -> void:
 	game.abort()
 
 
-## Measures the body height from the headset and rebuilds the menus to fit.
+## Measures body height and arms from headset and controllers and rebuilds the menus to fit.
 ## Takes a few seconds, because people look down at the button they press.
 func calibrate() -> void:
 	if measuring:
 		return
 	if not desktop and not autotest:
 		measuring = true
+		_reach = Reach.new(clampf(head.position.y / 0.93, MIN_HEIGHT, MAX_HEIGHT))
 		await get_tree().create_timer(EYE_SECONDS + 1.0).timeout
 		measuring = false
 		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
 		_measure_height()
+		if _reach.arm > 0.0:
+			set_arm(_reach.arm)
 		play_ui("finish")
 	menus.rebuild.call_deferred()
 
@@ -480,6 +484,21 @@ func set_height(metres: float) -> void:
 	player_height = clampf(metres, MIN_HEIGHT, MAX_HEIGHT)
 	settings.height = player_height
 	_menus_outdated = true
+
+
+## Shoulder to fist in metres: measured, set by hand or guessed from the height.
+func arm_length() -> float:
+	return settings.arm if settings.arm > 0.0 else Reach.usual(player_height)
+
+
+## Should the warm-up measure the arms first?
+func arm_unknown() -> bool:
+	return settings.arm <= 0.0 and not desktop and not autotest
+
+
+func set_arm(metres: float) -> void:
+	settings.arm = metres
+	settings.save()
 
 
 ## Remembers the eye heights of the last seconds.
@@ -625,6 +644,9 @@ func _start_block() -> void:
 			# The quiet moment after the finale is a part of it.
 			if blocks[idx - 1]["mode"] not in ["warmup", "cooldown"]:
 				lead -= Finale.CALM
+	if b["mode"] == "warmup" and arm_unknown():
+		# Time to stretch out the arms once, see Calm.
+		lead = 10.0
 	game = Game.new()
 	add_child(game)
 	arena.set_theme(b["mode"])
@@ -987,7 +1009,7 @@ func _process(delta: float) -> void:
 	if menus.page == "main":
 		menus.fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	elif menus.page == "settings":
-		menus.settings_note("Gerade stehen und geradeaus schauen …" if measuring else "")
+		menus.settings_note("Gerade stehen, Arme lang zur Seite, geradeaus schauen …" if measuring else "")
 	if shot_dir != "":
 		_shots()
 	if desktop:
@@ -995,6 +1017,8 @@ func _process(delta: float) -> void:
 	elif not autotest:
 		_check_controller_poses(delta)
 		_watch_eyes(delta)
+		if measuring:
+			_reach.look(head.global_position, hands["L"].global_position, hands["R"].global_position, delta)
 		if game == null or game.paused:
 			_gaze_select(delta)
 		if menus.page == "main":

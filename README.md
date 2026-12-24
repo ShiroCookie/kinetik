@@ -31,7 +31,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
   2. Blöcke mit Rhythmus, Ausweichen, Kombis, Mix und Posen, die Intensität steigt erst und sinkt dann wieder
   3. Cool-down ohne Schläge: langsame Bögen, zwei Dehnungen zum Halten und tiefes Atmen mit einem Ring, der wächst und schrumpft
   4. Zwischen den Blöcken eine kurze Verschnaufpause
-- **Lichter zum Folgen:** Beim Aufwärmen und im Cool-down führt ein Licht jede Hand über eine Spur aus kleinen Perlen. Tempo und Genauigkeit sind egal, es reicht, ungefähr mitzugehen.
+- **Lichter zum Folgen:** Beim Aufwärmen und im Cool-down führt ein Licht jede Hand über eine Spur aus kleinen Perlen. Tempo und Genauigkeit sind egal, es reicht, ungefähr mitzugehen. Die Übung steht groß vor dir, zusammen mit einer Lichtfigur, die sich bewegt wie du, so bleibt auch bei ausgestreckten Armen alles im Blick. Die Wege richten sich nach deiner Armlänge: Das Spiel misst sie vor dem ersten Aufwärmen (Arme kurz zur Seite strecken), in den Einstellungen gibt es dafür auch einen Regler.
 - **Kombis:** Boxkombinationen wie „Jab · Cross · Haken“ werden angesagt und vier Takte lang geübt. Saubere Kombinationen geben Extrapunkte.
 - **Trainingsplan:** 12 Trainings über vier Wochen, im Wechsel Arme, Beine und alles. Sie werden länger und am Ende schwerer. Der Plan rückt nur weiter, wenn du das Training zu Ende machst.
 - **Ansagen:** Eine Stimme nennt Blöcke, Kombinationen und Meilensteine, auf Englisch oder Deutsch, abschaltbar.

@@ -3,18 +3,22 @@ extends Node3D
 ## A light that one hand follows, touches or rests in. It moves along a path of
 ## small beads, which light up when the fist comes by. Speed and direction do not
 ## matter. Used in the warm-up and the cool-down, see calm.gd and calm_map.gd.
+##
+## Places are metres from the spot where the player stands. calm.gd shows them
+## larger and further away, where they are easy to see.
 
-## The fist counts from this far away. Depth is hard to judge, so it counts half,
-## unless the depth is the exercise.
+## The fist counts from this far away. Depth hardly counts, unless it is the
+## exercise.
 const REACH := 0.2
+const DEPTH := 0.25
+## The furthest any path goes, as a share of the arm.
+const FULL := 0.92
 ## A bead can be collected so many seconds before and after the light gets there.
 const EARLY := 0.5
 const LATE := 0.7
 ## Seconds from the first look to the start.
 const PREVIEW := 1.3
 const HOLD_RING := 0.14
-## Body height the paths are made for.
-const BODY := 1.75
 
 static var _bead_mesh: SphereMesh
 static var _ball_mesh: SphereMesh
@@ -45,8 +49,8 @@ var _ring: MeshInstance3D
 var _touch := 0.0
 
 
-## e: a "flow" event from CalmMap. height: of the player. step: seconds per bead.
-func setup(e: Dictionary, height: float, step: float) -> void:
+## e: a "flow" event from CalmMap. height, arm: of the player. step: seconds per bead.
+func setup(e: Dictionary, height: float, arm: float, step: float) -> void:
 	side = e["hand"]
 	path = e["path"]
 	start = e["t"]
@@ -56,7 +60,7 @@ func setup(e: Dictionary, height: float, step: float) -> void:
 	var n := maxi(1, roundi(length / step) + 1) if length > 0.0 else 1
 	_moves = n - 1
 	for i in n:
-		_points.append(point(e, float(i) / maxi(n - 1, 1), height))
+		_points.append(point(e, float(i) / maxi(n - 1, 1), height, arm))
 		_times.append(start + length * i / maxi(n - 1, 1))
 	if hold > 0.0:
 		var m := roundi(hold / step)
@@ -134,17 +138,19 @@ static func _make_star(outer: float, inner: float, thick: float) -> ArrayMesh:
 	return st.commit()
 
 
-## Where the light of an event is at p (0..1), relative to the player. x: outwards
-## from the middle, so both hands mirror each other.
-static func point(e: Dictionary, p: float, height: float) -> Vector3:
+## Where the fist belongs at p (0..1), in metres from the spot where the player
+## stands. Everything follows the length of the arm.
+static func point(e: Dictionary, p: float, height: float, arm: float) -> Vector3:
 	var v := _shape(e, p)
-	var s := height / BODY
-	# Tall people get no wider paths, they are only higher.
-	var wide := clampf(s, 0.8, 1.0)
-	return Vector3(v.x * wide * (-1.0 if e["hand"] == "L" else 1.0), height * 0.8 + v.y * s, v.z * wide)
+	if v.z == 0.0:
+		# A bit in front of the body, less the further out the fist is.
+		v.z = -0.35 * sqrt(maxf(0.0, 1.0 - v.x * v.x - v.y * v.y)) - 0.05
+	var side := -1.0 if e["hand"] == "L" else 1.0
+	return Vector3((Reach.SHOULDER.x * height + v.x * arm) * side, Reach.SHOULDER.y * height + v.y * arm, v.z * arm)
 
 
-## The paths, in metres from the middle between the shoulders for a body of BODY.
+## The paths, seen from the shoulder: x outwards, y up, z back. 1 is the whole
+## arm. Nothing goes beyond FULL, so nobody has to lock the elbow.
 static func _shape(e: Dictionary, p: float) -> Vector3:
 	var turns: float = e.get("turns", 1.0)
 	var dir: float = e.get("dir", 1.0)
@@ -153,37 +159,37 @@ static func _shape(e: Dictionary, p: float) -> Vector3:
 	match String(e["path"]):
 		"circle":
 			# Grows from round to round.
-			var r := lerpf(0.17, 0.25, p)
-			return Vector3(0.29 + r * sin(a), r * cos(a), -0.4 + 0.04 * maxf(0.0, sin(a)))
+			var r := lerpf(0.3, 0.45, p)
+			return Vector3(0.35 + r * sin(a), r * cos(a), 0)
 		"eight":
-			return Vector3(0.12 + 0.32 * sin(a), 0.02 + 0.16 * sin(2.0 * a), -0.4)
+			return Vector3(-0.05 + 0.6 * sin(a), 0.3 * sin(2.0 * a), 0)
 		"wings":
 			# From the middle wide open and back.
 			var w := 0.5 - 0.5 * cos(a)
-			return Vector3(lerpf(0.1, 0.52, w), lerpf(-0.1, 0.08, w) + 0.1 * sin(a), lerpf(-0.44, -0.34, w))
+			return Vector3(lerpf(-0.1, 0.86, w), lerpf(-0.2, 0.06, w) + 0.12 * sin(a), 0)
 		"arc":
 			# Along the side of the body all the way up and back down.
 			var u := 0.5 - 0.5 * cos(p * TAU * turns)
-			return Vector3(0.2 + 0.32 * sin(u * PI), lerpf(-0.36, 0.45, u), -0.34)
+			return Vector3(0.08 + 0.72 * sin(u * PI), lerpf(-0.7, 0.85, u), 0)
 		"loop":
 			# Up in front of the body, down at the sides. up: share of the way up.
 			var up: float = e.get("up", 0.5)
 			if p < up:
-				return Vector3(0.12, lerpf(-0.34, 0.45, smoothstep(0.0, 1.0, p / up)), -0.36)
+				return Vector3(-0.08, lerpf(-0.65, 0.84, smoothstep(0.0, 1.0, p / up)), 0)
 			var d := smoothstep(0.0, 1.0, (p - up) / (1.0 - up))
-			return Vector3(0.12 + 0.4 * sin(d * PI), lerpf(0.45, -0.34, d), -0.36)
+			return Vector3(-0.08 + 0.85 * sin(d * PI), lerpf(0.84, -0.65, d), 0)
 		"over":
 			# Stretches the side: up and over the head.
-			return Vector3(lerpf(0.34, -0.08, soft) + 0.16 * sin(soft * PI), -0.3 + 0.76 * sin(soft * PI / 2.0), -0.3)
+			return Vector3(lerpf(0.45, -0.4, soft) + 0.3 * sin(soft * PI), -0.55 + 1.33 * sin(soft * PI / 2.0), 0)
 		"across":
-			return Vector3(lerpf(0.34, -0.22, soft), lerpf(-0.05, 0.02, soft), lerpf(-0.42, -0.36, soft))
+			return Vector3(lerpf(0.3, -0.7, soft), lerpf(-0.12, 0.0, soft), 0)
 		"wide":
-			return Vector3(lerpf(0.1, 0.52, soft), lerpf(-0.08, 0.04, soft), lerpf(-0.44, -0.34, soft))
+			return Vector3(lerpf(-0.1, 0.88, soft), lerpf(-0.2, 0.05, soft), 0)
 		"forward":
-			return Vector3(lerpf(0.3, 0.09, soft), lerpf(-0.25, -0.08, soft), lerpf(-0.3, -0.53, soft))
+			return Vector3(lerpf(0.25, -0.15, soft), lerpf(-0.4, -0.1, soft), lerpf(-0.35, -0.87, soft))
 		"high":
-			return Vector3(0.18 + 0.2 * sin(soft * PI), lerpf(-0.2, 0.46, soft), -0.3)
-	return Vector3(e["x"], e["y"], e.get("z", -0.4))
+			return Vector3(0.05 + 0.35 * sin(soft * PI), lerpf(-0.4, 0.87, soft), 0)
+	return Vector3(e["x"], e["y"], 0)
 
 
 ## All beads are collected and the light has arrived.
@@ -209,7 +215,7 @@ func at(now: float) -> Vector3:
 	return _points[i].lerp(_points[i + 1], f - i)
 
 
-## Collects what the fist reaches. fist: in the coordinates of this node.
+## Collects what the fist reaches. fist: metres from where the player stands.
 ## Returns the number of new beads.
 func touch(fist: Vector3, now: float) -> int:
 	var fresh := 0
@@ -224,7 +230,7 @@ func touch(fist: Vector3, now: float) -> int:
 			continue
 		var d := fist - _points[i]
 		if path != "forward":
-			d.z *= 0.5
+			d.z *= DEPTH
 		if d.length() < REACH:
 			_got[i] = 1
 			fresh += 1

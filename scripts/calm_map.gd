@@ -34,8 +34,8 @@ const TEXTS := {
 	"rest": ["NUR NOCH ATMEN", "Lass die Arme hängen"],
 	"bye": ["GUT GEMACHT!", "Bis zum nächsten Mal"],
 }
-## Places of the stars: outwards and up from the middle of the shoulders.
-const STARS := [[0.32, 0.4], [0.5, 0.12], [0.3, -0.36], [0.42, 0.28], [-0.1, 0.3], [0.44, -0.2]]
+## Places of the stars: outwards and up from the shoulder, 1 = the whole arm.
+const STARS := [[0.3, 0.75], [0.8, 0.15], [0.3, -0.6], [0.6, 0.55], [-0.45, 0.5], [0.65, -0.4]]
 
 
 static func generate(track: Dictionary, mode: String, seed: int, without: Array = []) -> Array:
@@ -201,7 +201,7 @@ static func _steps(events: Array, t0: float, step: float, n: int, first: String)
 	for i in n:
 		var free := first if i % 2 == 0 else _other(first)
 		events.append({"t": t0 + i * step, "type": "wall", "side": _other(free)})
-		_star(events, t0 + (i + 0.5) * step, free, [0.5, 0.1 if i % 4 < 2 else 0.3])
+		_star(events, t0 + (i + 0.5) * step, free, [0.75, 0.1 if i % 4 < 2 else 0.4])
 
 
 ## Under a bar, a bit lower each time, and every other time up to the stars.

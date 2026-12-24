@@ -8,16 +8,16 @@ extends SceneTree
 const SEEDS := 300
 const HEIGHTS := [1.4, 1.75, 2.05]
 const WITHOUTS := [[], ["squats"], ["dodging"], ["squats", "dodging", "guards", "poses"]]
-## Shoulders and arm (to the fist), as a share of the body height.
-const SHOULDER := Vector2(0.1, 0.82)
-const ARM := 0.36
-## Metres to each side.
-const WIDEST := 0.56
+## Arm length as a share of the body height: short, usual, long.
+const ARMS := [0.29, 0.35, 0.4]
+## Degrees from straight ahead to each side, up (below the name of the exercise)
+## and down, where the lights are shown.
+const VIEW := Vector3(30.0, 14.0, 26.0)
 ## Actions per second over the whole block, and in any 5 seconds.
 const PER_SECOND := 1.0
 const PER_5_SECONDS := 7
 ## Metres per second of the lights.
-const FASTEST := {"warmup": 1.3, "cooldown": 0.7}
+const FASTEST := {"warmup": 2.0, "cooldown": 1.2}
 
 var problems := {}
 
@@ -26,7 +26,9 @@ func _init() -> void:
 	var tracks: Array = JSON.parse_string(FileAccess.get_file_as_string("res://music/tracks.json"))
 	var kinds := {}
 	var most := {"warmup": 0.0, "cooldown": 0.0}
+	var known := {}
 	var widest := 0.0
+	var highest := 0.0
 	var farthest := 0.0
 	var fastest := {"warmup": 0.0, "cooldown": 0.0}
 	for mode: String in ["warmup", "cooldown"]:
@@ -52,18 +54,30 @@ func _init() -> void:
 						hands[e["hand"]] += 1
 					if type != "flow":
 						continue
-					for h: float in HEIGHTS:
+					# The same path again and again: once is enough.
+					var same := e.duplicate()
+					same.erase("t")
+					if known.has([mode, same]):
+						continue
+					known[[mode, same]] = true
+					for body in HEIGHTS.size() * ARMS.size():
+						var h: float = HEIGHTS[body % HEIGHTS.size()]
+						var arm: float = ARMS[body / HEIGHTS.size()] * h
 						var side := -1.0 if e["hand"] == "L" else 1.0
 						var last := Vector3.INF
 						for i in 41:
-							var p := Flow.point(e, i / 40.0, h)
-							widest = maxf(widest, absf(p.x))
-							var reach := p.distance_to(Vector3(side * SHOULDER.x * h, SHOULDER.y * h, 0)) / h
+							var p := Flow.point(e, i / 40.0, h, arm)
+							var reach := p.distance_to(Vector3(side * Reach.SHOULDER.x * h, Reach.SHOULDER.y * h, 0)) / arm
 							farthest = maxf(farthest, reach)
-							_check(reach <= ARM, "%s %s: too far away (%.2f at p=%.2f, %.2f m)" % [mode, e["path"], reach, i / 40.0, h])
-							_check(absf(p.x) <= WIDEST, "%s %s: too wide" % [mode, e["path"]])
-							_check(p.y > 0.55 * h, "%s %s: too low" % [mode, e["path"]])
-							_check(p.z < -0.2, "%s %s: too close to the face" % [mode, e["path"]])
+							_check(reach <= Flow.FULL, "%s %s: too far away (%.2f at p=%.2f, %.2f m)" % [mode, e["path"], reach, i / 40.0, h])
+							_check(p.y > 0.5 * h, "%s %s: too low" % [mode, e["path"]])
+							# Where it is shown, seen from the eyes.
+							var seen := p * Calm.LARGER + Vector3(0, h * (Calm.SHOULDERS - Calm.LARGER * Reach.SHOULDER.y - 0.93), -Calm.AWAY)
+							var to_side := absf(rad_to_deg(atan2(seen.x, -seen.z)))
+							var up := rad_to_deg(atan2(seen.y, -seen.z))
+							widest = maxf(widest, to_side)
+							highest = maxf(highest, up)
+							_check(to_side <= VIEW.x and up <= VIEW.y and up >= -VIEW.z, "%s %s: out of view (%.0f, %.0f)" % [mode, e["path"], to_side, up])
 							if i > 0 and e["len"] > 0.0:
 								var v: float = p.distance_to(last) / (e["len"] / 40.0)
 								fastest[mode] = maxf(fastest[mode], v)
@@ -82,8 +96,9 @@ func _init() -> void:
 				_check(ts.size() / float(own["length"]) <= PER_SECOND, mode + ": too many actions")
 				_check_overlap(events, mode)
 	print("CALM different warm-ups and cool-downs: ", kinds.size())
-	print("CALM actions per second: ", most, "  widest: %.2f m  farthest: %.2f of the height  fastest light: " % [widest, farthest], fastest)
+	print("CALM actions per second: ", most, "  at most %.0f degrees to the side, %.0f up  farthest: %.2f of the arm  fastest light: " % [widest, highest, farthest], fastest)
 	_follow(tracks)
+	_measure()
 	for p: String in problems:
 		print("CALM FAIL %s (%d times)" % [p, problems[p]])
 	print("CALMTEST ", "OK" if problems.is_empty() else "FAILED")
@@ -105,7 +120,7 @@ func _follow(tracks: Array) -> void:
 					continue
 				for lazy: bool in [false, true]:
 					var f := Flow.new()
-					f.setup(e, 1.75, 15.0 / float(own["bpm"]))
+					f.setup(e, 1.75, 0.61, 15.0 / float(own["bpm"]))
 					var side := -1.0 if e["hand"] == "L" else 1.0
 					var off := Vector3(rng.randf_range(-0.07, 0.07), rng.randf_range(-0.07, 0.07), rng.randf_range(-0.15, 0.15))
 					var now: float = e["t"] - 0.5
@@ -120,6 +135,29 @@ func _follow(tracks: Array) -> void:
 						_check(f.share() >= Calm.PERFECT, "%s %s: too strict (%.2f)" % [mode, e["path"], f.share()])
 					f.free()
 	print("CALM late and inexact hand: at least %.2f of the beads, resting hand: at most %.2f" % [worst, resting])
+
+
+## Measuring the arms: right for all bodies and directions, and only with both
+## arms really out.
+func _measure() -> void:
+	for h: float in HEIGHTS:
+		for share: float in ARMS:
+			for turn: float in [0.0, 0.7]:
+				var way := Vector3.RIGHT.rotated(Vector3.UP, turn)
+				var head := Vector3(0.1, h * 0.93, 0.2)
+				var fist := func(side: float, length: float, drop: float) -> Vector3:
+					return head + way * side * (0.1 * h + length * h) + Vector3(0, -0.11 * h - drop, 0)
+				var r := Reach.new(h)
+				# Arms swing up, stay out, one glitch, then down.
+				for i in 200:
+					var out := clampf(i / 60.0, 0.0, 1.0) * share + (0.3 if i == 90 else 0.0)
+					r.look(head, fist.call(-1.0, out, 0.03), fist.call(1.0, out, 0.0), 1.0 / 72.0)
+				_check(absf(r.arm - share * h) < 0.02, "arms measured wrong: %.2f instead of %.2f" % [r.arm, share * h])
+				for wrong: Array in [[share, 0.5, share, 0.5], [0.12, 0.0, 0.12, 0.0], [share, 0.0, 0.05, 0.0]]:
+					r = Reach.new(h)
+					for i in 200:
+						r.look(head, fist.call(-1.0, wrong[0], wrong[1]), fist.call(1.0, wrong[2], wrong[3]), 1.0 / 72.0)
+					_check(r.arm == 0.0, "arms measured although not held out")
 
 
 ## No hand has two things to do at once.

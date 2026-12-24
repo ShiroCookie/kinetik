@@ -388,11 +388,13 @@ func _build_settings() -> void:
 	var t: Node3D = _tab_nodes["Körper"]
 	height_slider = _slider(t, 0, "Körpergröße", [main.MIN_HEIGHT, main.MAX_HEIGHT, 0.01],
 		func(): return main.player_height, func(v: float): main.set_height(v), func(v: float): return "%.2f m" % v)
-	_slider(t, 1, "Gewicht", [Settings.MIN_WEIGHT, Settings.MAX_WEIGHT, 1],
+	_slider(t, 1, "Armlänge", [0.40, 0.85, 0.01],
+		func(): return main.arm_length(), func(v: float): set.arm = v, func(v: float): return "%d cm" % roundi(v * 100.0))
+	_slider(t, 2, "Gewicht", [Settings.MIN_WEIGHT, Settings.MAX_WEIGHT, 1],
 		func(): return set.weight, func(v: float): set.weight = roundi(v), func(v: float): return "%d kg" % v)
-	_slider(t, 2, "Wochenziel", [15, 300, 15],
+	_slider(t, 3, "Wochenziel", [15, 300, 15],
 		func(): return main.store.weekly_goal_min, func(v: float): main.store.set_goal(roundi(v)), func(v: float): return tr("%d Min") % v)
-	_text(t, "Das Gewicht zählt nur für die geschätzten Kalorien.\nAlles bleibt auf diesem Gerät.", 46, Fx.MUTED, Vector3(0, ROWS[3], 0), 0.0018)
+	_text(t, "Armlänge: Schulter bis Faust, für Aufwärmen und Cool-down.\nDas Gewicht zählt nur für die geschätzten Kalorien.", 46, Fx.MUTED, Vector3(0, ROWS[4] - 0.03, 0), 0.0018)
 
 	t = _tab_nodes["Training"]
 	_choices(t, 0, "Stufe", [["Leicht", 1], ["Normal", 2], ["Schwer", 3]], func(): return set.level, func(v):
@@ -458,7 +460,7 @@ func _build_settings() -> void:
 
 	_note = _text(board, "", 46, Fx.TEXT, Vector3(0, -0.66, 0), 0.0018)
 	_text(board, TIP, 46, Fx.MUTED, Vector3(0, -0.95, 0), 0.0018)
-	_button(p, "Größe\nmessen", VIOLET, -28, LOW, func():
+	_button(p, "Körper\nmessen", VIOLET, -28, LOW, func():
 		show_tab("Körper")
 		main.calibrate())
 	_button(p, "Aussehen", Fx.LEFT, 0, LOW, func(): main.open_page("look"))
