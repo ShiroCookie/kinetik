@@ -472,12 +472,11 @@ func calibrate() -> void:
 		measuring = true
 		_reach = Reach.new(clampf(head.position.y / 0.93, MIN_HEIGHT, MAX_HEIGHT))
 		_reach_done = false
-		var from := Time.get_ticks_msec()
 		var time := 0.0
 		# Whoever is still raising the arms gets more time, otherwise they come out too short.
 		while time < EYE_SECONDS + 1.0 or not _reach_done and time < LONGEST_MEASURING:
 			await get_tree().process_frame
-			time = (Time.get_ticks_msec() - from) / 1000.0
+			time += get_process_delta_time()
 		measuring = false
 		if game or bench.game:
 			# A workout has begun meanwhile: nothing may move now.

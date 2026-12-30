@@ -253,6 +253,12 @@ zu späte Schläge und prüft, welcher Tipp dabei herauskommt.
 Cool-down-Blöcke und prüft, ob alles für kleine und große Menschen erreichbar,
 links und rechts ausgeglichen und nicht zu hektisch ist.
 
+### Messtest
+`godot --headless --xr-mode off --fixed-fps 72 --audio-driver Dummy -s tools/measure_test.gd`
+misst Körpergröße und Armlänge im echten Spiel mit geführten Händen, über die Einstellungen
+und im Countdown des ersten Aufwärmens: schnelle und langsame Arme, gar keine, und ein
+Training, das mitten in der Messung beginnt.
+
 ### VR-Test ohne Headset
 `tools/xr_smoke_test.sh` startet das Spiel gegen [Monado](https://monado.freedesktop.org)
 mit simulierten Controllern und prüft, ob beide Controller erkannt und getrackt werden.
