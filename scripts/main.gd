@@ -24,9 +24,12 @@ var player_height := 1.75
 const MIN_HEIGHT := 1.2
 const MAX_HEIGHT := 2.2
 const EYE_SECONDS := 3.0
+## Measuring the body ends after so many seconds, also if nobody holds the arms out.
+const LONGEST_MEASURING := 9.0
 ## True while the player should stand straight for the measurement.
 var measuring := false
 var _reach: Reach
+var _reach_done := false
 var _menus_outdated := false
 var _eyes := []
 var _eyes_time := 0.0
@@ -468,8 +471,17 @@ func calibrate() -> void:
 	if not desktop and not autotest:
 		measuring = true
 		_reach = Reach.new(clampf(head.position.y / 0.93, MIN_HEIGHT, MAX_HEIGHT))
-		await get_tree().create_timer(EYE_SECONDS + 1.0).timeout
+		_reach_done = false
+		var from := Time.get_ticks_msec()
+		var time := 0.0
+		# Whoever is still raising the arms gets more time, otherwise they come out too short.
+		while time < EYE_SECONDS + 1.0 or not _reach_done and time < LONGEST_MEASURING:
+			await get_tree().process_frame
+			time = (Time.get_ticks_msec() - from) / 1000.0
 		measuring = false
+		if game or bench.game:
+			# A workout has begun meanwhile: nothing may move now.
+			return
 		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
 		_measure_height()
 		if _reach.arm > 0.0:
@@ -1018,7 +1030,7 @@ func _process(delta: float) -> void:
 		_check_controller_poses(delta)
 		_watch_eyes(delta)
 		if measuring:
-			_reach.look(head.global_position, hands["L"].global_position, hands["R"].global_position, delta)
+			_reach_done = _reach.look(head.global_position, hands["L"].global_position, hands["R"].global_position, delta)
 		if game == null or game.paused:
 			_gaze_select(delta)
 		if menus.page == "main":
