@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: "4.6"
+  GODOT_VERSION: "4.8"
 
 jobs:
   export:
@@ -24,6 +24,10 @@ jobs:
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
           git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
+
+      # Only warns, so a new version never stops a build.
+      - name: Abhängigkeiten prüfen
+        run: tools/check_deps.sh
 
       - name: Godot und Exportvorlagen holen
         run: |

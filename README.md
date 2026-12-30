@@ -1,7 +1,7 @@
 # Kinetik
 
 Ein Open-Source-VR-Fitnessspiel für PC-VR und die Steam Frame, gebaut mit
-[Godot 4.6](https://godotengine.org) und OpenXR.
+[Godot 4.8](https://godotengine.org) und OpenXR.
 
 Du schlägst im Takt der Musik auf Ziele, duckst dich unter Balken durch und
 weichst Wänden und schrägen Barrieren aus. Musik, Beat-Maps und Soundeffekte erzeugt ein Skript im
@@ -103,7 +103,7 @@ Spiels beschreibbar. Gesendet wird nur die Anfrage selbst, keine Spieldaten.
 
 ### Mit Headset am PC (SteamVR)
 1. Starte SteamVR und setze es als OpenXR-Runtime.
-2. Öffne das Projekt in Godot 4.6 und drücke F5, oder starte einen exportierten Build.
+2. Öffne das Projekt in Godot 4.8 und drücke F5, oder starte einen exportierten Build.
 
 ### Ohne Headset (Desktop-Modus zum Ausprobieren)
 | Eingabe | Aktion |
@@ -258,6 +258,10 @@ links und rechts ausgeglichen und nicht zu hektisch ist.
 misst Körpergröße und Armlänge im echten Spiel mit geführten Händen, über die Einstellungen
 und im Countdown des ersten Aufwärmens: schnelle und langsame Arme, gar keine, und ein
 Training, das mitten in der Messung beginnt.
+
+### Abhängigkeiten
+`tools/check_deps.sh` vergleicht Godot und die GitHub-Actions mit den neuesten stabilen
+Versionen. Der automatische Build führt es bei jedem Push aus und warnt nur.
 
 ### VR-Test ohne Headset
 `tools/xr_smoke_test.sh` startet das Spiel gegen [Monado](https://monado.freedesktop.org)
