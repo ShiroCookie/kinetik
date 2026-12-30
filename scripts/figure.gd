@@ -71,7 +71,7 @@ func update(on: bool, stand: Vector3, head: Vector3, hands: Dictionary, height: 
 	scale = Vector3.ONE * maxf(grow, 0.001)
 	position = Vector3(0, height * 0.75, 0) * (1.0 - grow)
 	var at := head - stand
-	var neck := at - Vector3(0, Reach.BELOW * height, 0)
+	var neck := neck_of(at, height)
 	_head.position = Vector3(at.x, at.y, BACK)
 	var i := 0
 	for side: String in ["L", "R"]:
@@ -92,6 +92,11 @@ func update(on: bool, stand: Vector3, head: Vector3, hands: Dictionary, height: 
 	var half := Vector3(Reach.SHOULDER.x * height, 0, 0)
 	_limb(4, neck - half, neck + half)
 	_limb(5, neck, Vector3(neck.x * 0.5, neck.y - 0.3 * height, BACK))
+
+
+## The middle between the shoulders: below and a bit behind the eyes.
+static func neck_of(eyes: Vector3, height: float) -> Vector3:
+	return eyes + Vector3(0, -Reach.BELOW, Reach.BEHIND) * height
 
 
 ## Where the elbow is. Both halves of the arm are equally long, it hangs down

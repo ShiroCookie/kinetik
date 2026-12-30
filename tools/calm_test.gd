@@ -99,6 +99,7 @@ func _init() -> void:
 	print("CALM actions per second: ", most, "  at most %.0f degrees to the side, %.0f up  farthest: %.2f of the arm  fastest light: " % [widest, highest, farthest], fastest)
 	_follow(tracks)
 	_catch_up(tracks)
+	_elbows()
 	_measure()
 	for p: String in problems:
 		print("CALM FAIL %s (%d times)" % [p, problems[p]])
@@ -163,6 +164,24 @@ func _catch_up(tracks: Array) -> void:
 				_check(stand.length() < 0.1, "%s: exercises stay behind (%.2f m)" % [mode, stand.length()])
 			for f in flows:
 				f.free()
+
+
+## The figure bends its arm like the player: straight when the player's is, also
+## to the front, and otherwise both halves keep their length.
+func _elbows() -> void:
+	for h: float in HEIGHTS:
+		var arm := Reach.usual(h)
+		var eyes := Vector3(0, h * (Reach.SHOULDER.y + Reach.BELOW), -Reach.BEHIND * h)
+		var shoulder := Figure.neck_of(eyes, h) + Vector3(Reach.SHOULDER.x * h, 0, 0)
+		# The body stands at 0, like in Flow.point().
+		for way: Vector3 in [Vector3.FORWARD, Vector3.RIGHT, Vector3.UP]:
+			for share: float in [0.4, 0.7, 1.0]:
+				var fist := Vector3(Reach.SHOULDER.x * h, Reach.SHOULDER.y * h, 0) + way * arm * share
+				var elbow := Figure.bend(shoulder, fist, arm, 1.0)
+				_check(absf(elbow.distance_to(shoulder) - arm / 2.0) < 0.005 and absf(elbow.distance_to(fist) - arm / 2.0) < 0.005,
+					"figure: arm has the wrong length")
+				if share == 1.0:
+					_check(elbow.distance_to((shoulder + fist) / 2.0) < 0.01, "figure: straight arm is drawn bent")
 
 
 ## Measuring the arms: right for all bodies and directions, and only with both
