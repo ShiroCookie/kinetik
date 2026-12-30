@@ -38,6 +38,7 @@ anti_aliasing/quality/use_debanding=true
 
 openxr/enabled=true
 openxr/extensions/eye_gaze_interaction=true
+openxr/extensions/user_presence=true
 shaders/enabled=true
 
 [importer_defaults]

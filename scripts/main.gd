@@ -24,6 +24,8 @@ var player_height := 1.75
 const MIN_HEIGHT := 1.2
 const MAX_HEIGHT := 2.2
 const EYE_SECONDS := 3.0
+## Seconds without a head in the headset until the workout pauses.
+const OFF_SECONDS := 1.0
 ## Measuring the body ends after so many seconds, also if nobody holds the arms out.
 const LONGEST_MEASURING := 9.0
 ## True while the player should stand straight for the measurement.
@@ -192,7 +194,8 @@ func _setup_xr() -> void:
 	get_viewport().use_xr = true
 	xr_interface.session_begun.connect(_on_xr_session_begun)
 	xr_interface.refresh_rate_changed.connect(_on_refresh_rate)
-	# Headset taken off or system menu opened: pause the workout.
+	xr_interface.user_presence_changed.connect(_on_worn)
+	# System menu opened, or the runtime stops because the headset is off: pause the workout.
 	xr_interface.session_focussed.connect(func(): _xr_focused = true)
 	xr_interface.session_visible.connect(func(): _xr_focused = false)
 	xr_interface.session_visible.connect(_pause)
@@ -240,6 +243,7 @@ func _cap_framerate() -> void:
 
 
 func _on_xr_session_begun() -> void:
+	_worn = true
 	Engine.max_fps = 0
 	_power_saving = false  # a new session starts with the normal levels
 	apply_resolution()
@@ -437,6 +441,17 @@ func _pause() -> void:
 	coach.hush()
 	play_ui("select")
 	menus.show_page("pause")
+
+
+## The sensor in the headset. It may slip for a moment while jumping or ducking,
+## so only a second without a head counts.
+func _on_worn(worn: bool) -> void:
+	_worn = worn
+	if worn:
+		return
+	await get_tree().create_timer(OFF_SECONDS).timeout
+	if not _worn and game:
+		_pause()
 
 
 func resume() -> void:
@@ -1030,7 +1045,7 @@ func _process(delta: float) -> void:
 		_watch_eyes(delta)
 		if measuring:
 			_reach_done = _reach.look(head.global_position, hands["L"].global_position, hands["R"].global_position, delta)
-		if game == null or game.paused:
+		if (game == null or game.paused) and _worn:
 			_gaze_select(delta)
 		if menus.page == "main":
 			_update_diagnostics()
@@ -1057,6 +1072,8 @@ var _wish_saved := true
 var _power_saving := false
 ## False while the headset is off or a system menu is open.
 var _xr_focused := false
+## Is the headset on a head? Always true if it has no sensor for that.
+var _worn := true
 
 
 ## Holds the frame rate: if it stays clearly below the headset's refresh rate
@@ -1203,7 +1220,8 @@ func _gaze_select(delta: float) -> void:
 func _update_diagnostics() -> void:
 	var lines: Array[String] = []
 	var info := xr_interface.get_system_info() if xr_interface else {}
-	lines.append("Runtime: %s %s" % [info.get("XRRuntimeName", "?"), info.get("XRRuntimeVersion", "")])
+	lines.append("Runtime: %s %s · %s" % [info.get("XRRuntimeName", "?"), info.get("XRRuntimeVersion", ""),
+		tr("erkennt Absetzen") if xr_interface and xr_interface.is_user_presence_supported() else tr("erkennt Absetzen nicht")])
 	for side in ["L", "R"]:
 		var c: XRController3D = controllers.get(side)
 		if c == null:

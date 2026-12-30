@@ -62,7 +62,7 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 - **Technik:** Das Spiel merkt sich je Hand, wie sauber Geraden, Haken und Aufwärtshaken sitzen und wie nah sie am Takt sind. Nach dem Training gibt es genau einen Tipp, zum Beispiel „Linker Haken: 60 % sauber. Hol weiter von der Seite aus.“ Dein schwächster Schlag kommt in den nächsten Runden etwas öfter vor, das steht dann als „Fokus“ im Countdown (abschaltbar, nie in der Tages-Challenge). Schläge genau im Takt geben ein paar Extrapunkte und einen leisen Zusatzton.
 - **Auswertung:** Rang von S bis D, härtester Schlag in km/h und Rekorde.
 - **Arena:** Retro-Sonne, Berge und Balken, die dem Frequenzspektrum der Musik folgen. Statt der Berge gibt es auch eine Stadt und das Weltall mit Planet und Asteroiden. Voreingestellt wechselt die Umgebung mit dem Modus, in den Einstellungen kannst du eine fest wählen. Jeder Modus hat eine eigene Farbwelt, die Lichtstreifen auf der Bahn kommen genau im Takt an.
-- **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden.
+- **Pause:** Menü-Taste oder B/Y am Controller. Zur Wahl stehen Weiter, Block überspringen und Training beenden. Setzt du das Headset ab, pausiert das Training nach einer Sekunde von selbst, sofern Headset und SteamVR das melden. Weiter geht es erst, wenn du „Weiter“ wählst.
 - **Beenden:** Im Menü gibt es „Spiel beenden“. Zur Sicherheit musst du es zweimal wählen.
 - **Bedienung:** Runde Menü-Buttons kannst du schlagen. Alle Buttons, auch die flachen auf den Tafeln, wählst du mit dem Strahl aus dem Controller und dem Abzug. Die Körpergröße misst das Spiel beim ersten Start eines Trainings. In den Einstellungen kannst du sie neu messen oder per Regler zentimetergenau einstellen.
 - **Performance:**
@@ -257,7 +257,7 @@ links und rechts ausgeglichen und nicht zu hektisch ist.
 `godot --headless --xr-mode off --fixed-fps 72 --audio-driver Dummy -s tools/measure_test.gd`
 misst Körpergröße und Armlänge im echten Spiel mit geführten Händen, über die Einstellungen
 und im Countdown des ersten Aufwärmens: schnelle und langsame Arme, gar keine, und ein
-Training, das mitten in der Messung beginnt.
+Training, das mitten in der Messung beginnt. Dazu kommt die Pause beim Absetzen des Headsets.
 
 ### Abhängigkeiten
 `tools/check_deps.sh` vergleicht Godot und die GitHub-Actions mit den neuesten stabilen

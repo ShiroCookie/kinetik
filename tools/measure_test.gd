@@ -74,6 +74,25 @@ func _run() -> void:
 	_check(main.settings.arm == 0.0 and main.player_height == 1.6, "workout: arm %.3f, height %.2f" % [main.settings.arm, main.player_height])
 	await _stop()
 
+	# Headset off: pauses, but not if the sensor slips for a moment.
+	_begin(INF, INF)
+	_start("main", "mix")
+	main._on_worn(false)
+	await _wait(func(): return time > 0.5)
+	main._on_worn(true)
+	await _wait(func(): return time > 2.0)
+	_check(not main.game.paused, "headset: pauses at once")
+	main._on_worn(false)
+	await _wait(func(): return time > 3.5)
+	_check(main.game.paused and main.menus.page == "pause", "headset off: no pause")
+	var clock: float = main.game.song_time
+	main._on_worn(true)
+	await _wait(func(): return time > 5.0)
+	_check(main.game.paused and main.game.song_time == clock, "headset on again: goes on by itself")
+	main.resume()
+	_check(not main.game.paused, "headset: does not go on")
+	await _stop()
+
 	# The first warm-up asks and measures by itself.
 	_begin(2.5, 5.0)
 	_start("warmup", "warmup")

@@ -292,6 +292,8 @@ const EN := {
 	"Rechts": "Right",
 	"kein Profil": "no profile",
 	"getrackt": "tracked",
+	"erkennt Absetzen": "notices taking off",
+	"erkennt Absetzen nicht": "does not notice taking off",
 	"NICHT getrackt": "NOT tracked",
 }
 
