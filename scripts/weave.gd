@@ -216,7 +216,7 @@ static func _build_arrow() -> ArrayMesh:
 	const N := 24
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	var at := func(s: float) -> Vector2: return Vector2(lerpf(-STEP, STEP, s), 0.925 - 0.165 * pow(sin(PI * s), 1.2))
+	var at := func(s: float) -> Vector2: return Vector2(lerpf(-STEP, STEP, s), 0.925 - 0.165 * pow(maxf(0.0, sin(PI * s)), 1.2))
 	# x and y have different scales, 1.75 makes the ribbon equally wide.
 	var add := func(s: float, wide: float) -> void:
 		var p: Vector2 = at.call(s)

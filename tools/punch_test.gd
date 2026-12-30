@@ -96,6 +96,12 @@ func run() -> void:
 					failed = failed or not ok
 					print("WEAVE %s %.2f m %d BPM %s player=%-7s %+.1f s want=%-5s %5.1f %%" % ["ok  " if ok else "FAIL", height, bpm, "slow" if slow else "fast", c[0], c[1], c[2], share])
 	failed = not _maps() or failed
+	# A broken point hides the arrow of the weaving, or its head.
+	var arrow: PackedVector3Array = Weave._build_arrow().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for p in arrow:
+		if not p.is_finite():
+			print("FAIL weave: broken point in the arrow")
+			failed = true
 	print("PUNCHTEST ", "FAILED" if failed else "OK")
 	quit(1 if failed else 0)
 
