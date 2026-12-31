@@ -60,8 +60,9 @@ func _ready() -> void:
 	visible = false
 
 
-## hands: {"L": Hand, "R": Hand}. stand: the spot where the player stands.
-func update(on: bool, stand: Vector3, head: Vector3, hands: Dictionary, height: float, arm: float, delta: float) -> void:
+## hands: {"L": Hand, "R": Hand}. stand: the spot where the player stands. depth:
+## share of the depth of the fists that is shown, the same as for the lights.
+func update(on: bool, stand: Vector3, head: Vector3, depth: float, hands: Dictionary, height: float, arm: float, delta: float) -> void:
 	_shown = move_toward(_shown, 1.0 if on else 0.0, delta * 4.0)
 	visible = _shown > 0.0
 	if not visible:
@@ -79,6 +80,7 @@ func update(on: bool, stand: Vector3, head: Vector3, hands: Dictionary, height: 
 		var shoulder := neck + Vector3(s * Reach.SHOULDER.x * height, 0, 0)
 		var fist: Vector3 = hands[side].global_position - stand
 		var elbow := bend(shoulder, fist, arm, s)
+		fist.z *= depth
 		var glove: Node3D = _gloves[side]
 		glove.position = fist
 		glove.basis = hands[side].global_basis

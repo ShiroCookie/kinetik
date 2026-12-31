@@ -112,8 +112,9 @@ func start(p_main: Node, track: Dictionary, p_mode: String, intensity: int, info
 	var modifier: String = options.get("modifier", "")
 	if modifier == "blitz":
 		approach = 1.25
-	elif mode == "warmup":
-		approach = 2.2
+	elif mode in ["warmup", "cooldown"]:
+		# Slow, and to be seen for a long time.
+		approach = 3.0
 	adaptive = options.get("adaptive", false) and mode not in ["warmup", "cooldown"]
 	level = intensity
 	_base_level = intensity

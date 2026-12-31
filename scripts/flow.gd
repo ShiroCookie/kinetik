@@ -9,10 +9,15 @@ extends Node3D
 
 ## The fist counts from this far away. Depth hardly counts, unless it is the
 ## exercise.
-const REACH := 0.2
+const REACH := 0.17
 const DEPTH := 0.25
 ## The furthest any path goes, as a share of the arm.
-const FULL := 0.92
+const FULL := 0.96
+## Stretches go to the end of the arm, or beyond: there the body has to help.
+const STRETCHES := {"over": 1.12, "forward": 1.0, "high": 1.0}
+## So much of the depth is shown, unless it is the exercise: a fist that is on its
+## light must look like that, also with the arm further out than needed.
+const FLAT := 0.3
 ## A bead can be collected so many seconds before and after the light gets there.
 const EARLY := 0.5
 const LATE := 0.7
@@ -33,6 +38,8 @@ var start := 0.0
 ## Seconds along the path, and seconds to stay at its end.
 var length := 0.0
 var hold := 0.0
+## Seconds it can be seen before it starts.
+var preview := PREVIEW
 var color := Fx.LEFT
 var collected := 0
 ## Where the fist should be for each bead, when, and whether it was there.
@@ -56,6 +63,7 @@ func setup(e: Dictionary, height: float, arm: float, step: float) -> void:
 	start = e["t"]
 	length = e.get("len", 0.0)
 	hold = e.get("hold", 0.0)
+	preview = e.get("preview", PREVIEW)
 	color = Fx.LEFT if side == "L" else Fx.RIGHT
 	var n := maxi(1, roundi(length / step) + 1) if length > 0.0 else 1
 	_moves = n - 1
@@ -150,7 +158,8 @@ static func point(e: Dictionary, p: float, height: float, arm: float) -> Vector3
 
 
 ## The paths, seen from the shoulder: x outwards, y up, z back. 1 is the whole
-## arm. Nothing goes beyond FULL, so nobody has to lock the elbow.
+## arm. Nothing goes beyond FULL, so nobody has to lock the elbow, except for
+## the STRETCHES.
 static func _shape(e: Dictionary, p: float) -> Vector3:
 	var turns: float = e.get("turns", 1.0)
 	var dir: float = e.get("dir", 1.0)
@@ -170,7 +179,7 @@ static func _shape(e: Dictionary, p: float) -> Vector3:
 		"arc":
 			# Along the side of the body all the way up and back down.
 			var u := 0.5 - 0.5 * cos(p * TAU * turns)
-			return Vector3(0.08 + 0.72 * sin(u * PI), lerpf(-0.7, 0.85, u), 0)
+			return Vector3(0.08 + 0.72 * sin(u * PI), lerpf(-0.62, 0.85, u), 0)
 		"loop":
 			# Up in front of the body, down at the sides. up: share of the way up.
 			var up: float = e.get("up", 0.5)
@@ -180,15 +189,21 @@ static func _shape(e: Dictionary, p: float) -> Vector3:
 			return Vector3(-0.08 + 0.85 * sin(d * PI), lerpf(0.84, -0.65, d), 0)
 		"over":
 			# Stretches the side: up and over the head.
-			return Vector3(lerpf(0.45, -0.4, soft) + 0.3 * sin(soft * PI), -0.55 + 1.33 * sin(soft * PI / 2.0), 0)
+			return Vector3(lerpf(0.45, -0.62, soft) + 0.3 * sin(soft * PI), -0.55 + 1.45 * sin(soft * PI / 2.0), 0)
 		"across":
-			return Vector3(lerpf(0.3, -0.7, soft), lerpf(-0.12, 0.0, soft), 0)
+			return Vector3(lerpf(0.3, -0.82, soft), lerpf(-0.12, 0.0, soft), 0)
+		"pull":
+			# The other hand pulls the elbow of "across" to the body.
+			return Vector3(lerpf(0.15, -0.38, soft), lerpf(-0.6, 0.0, soft), 0)
+		"twist":
+			# Both hands swing to the same side, so the body turns.
+			return Vector3((-0.62 if e["hand"] == "L" else 0.62) * sin(a), -0.2 - 0.08 * cos(2.0 * a), 0)
 		"wide":
-			return Vector3(lerpf(-0.1, 0.88, soft), lerpf(-0.2, 0.05, soft), 0)
+			return Vector3(lerpf(-0.1, 0.94, soft), lerpf(-0.2, 0.05, soft), 0)
 		"forward":
-			return Vector3(lerpf(0.25, -0.15, soft), lerpf(-0.4, -0.1, soft), lerpf(-0.35, -0.87, soft))
+			return Vector3(lerpf(0.25, -0.15, soft), lerpf(-0.4, -0.1, soft), lerpf(-0.35, -0.97, soft))
 		"high":
-			return Vector3(0.05 + 0.35 * sin(soft * PI), lerpf(-0.4, 0.87, soft), 0)
+			return Vector3(0.05 + 0.35 * sin(soft * PI), lerpf(-0.4, 0.98, soft), 0)
 	return Vector3(e["x"], e["y"], 0)
 
 
@@ -221,6 +236,11 @@ func at(now: float) -> Vector3:
 	return _points[i].lerp(_points[i + 1], f - i)
 
 
+## Where a place is drawn.
+func shown(p: Vector3) -> Vector3:
+	return p if path == "forward" else p * Vector3(1, 1, FLAT)
+
+
 ## Collects what the fist reaches. fist: metres from where the player stands.
 ## Returns the number of new beads.
 func touch(fist: Vector3, now: float) -> int:
@@ -249,7 +269,7 @@ func touch(fist: Vector3, now: float) -> int:
 
 
 func _paint(i: int, size: float, c: Color) -> void:
-	var p := _points[i]
+	var p := shown(_points[i])
 	if _times[i] > start + length + 0.001:
 		# The beads for holding stand in a circle around the light.
 		var a := (_times[i] - start - length) / hold * TAU
@@ -261,16 +281,16 @@ func _paint(i: int, size: float, c: Color) -> void:
 ## Shows the state at this moment. The game calls it, so a pause stops it too.
 func show_at(now: float, delta: float) -> void:
 	var before := start - now
-	visible = before < PREVIEW
+	visible = before < preview
 	if not visible:
 		return
-	var come := clampf(1.0 - before / PREVIEW, 0.0, 1.0)
-	_light.position = at(now)
+	var come := clampf(1.0 - before / preview, 0.0, 1.0)
+	_light.position = shown(at(now))
 	_light.scale = Vector3.ONE * smoothstep(0.0, 0.35, come)
 	if length <= 0.0:
 		_light.rotation.z = before * 0.6
 	_ring.visible = before > 0.0
-	_ring.scale = Vector3.ONE * lerpf(0.7, 2.6, clampf(before / PREVIEW, 0.0, 1.0))
+	_ring.scale = Vector3.ONE * lerpf(0.7, 2.6, clampf(before / preview, 0.0, 1.0))
 	_touch = maxf(0.0, _touch - delta * 2.0)
 	_halo.set_shader_parameter("strength", 0.35 + 0.65 * _touch)
 	if _beads:

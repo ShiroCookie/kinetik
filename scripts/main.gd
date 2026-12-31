@@ -30,6 +30,8 @@ const OFF_SECONDS := 1.0
 const LONGEST_MEASURING := 9.0
 ## True while the player should stand straight for the measurement.
 var measuring := false
+## True while the player holds the fists out, see align_fists().
+var aligning := false
 var _reach: Reach
 var _reach_done := false
 var _menus_outdated := false
@@ -337,7 +339,6 @@ func _build_player() -> void:
 				origin.add_child(h)
 			else:
 				c.add_child(h)
-				h.fit_to_grip(settings.glove_lean)
 			hands[side] = h
 			var aim := XRController3D.new()
 			aim.tracker = c.tracker
@@ -345,6 +346,8 @@ func _build_player() -> void:
 			origin.add_child(aim)
 			aims[side] = aim
 			_add_pointer(side)
+		if not autotest:
+			_fit_hands()
 	else:
 		var cam := Camera3D.new()
 		cam.position = Vector3(0, player_height * 0.93, 0)
@@ -373,8 +376,15 @@ func apply_look() -> void:
 	settings.apply_look()
 	for h: Hand in hands.values():
 		h.set_look(settings.glove)
-		if not desktop and not autotest:
-			h.fit_to_grip(settings.glove_lean)
+	if not desktop and not autotest:
+		_fit_hands()
+
+
+## Puts the gloves on the controllers.
+func _fit_hands() -> void:
+	for side: String in hands:
+		var pose := String(controllers[side].pose)
+		hands[side].fit_to(pose, settings.glove_lean, settings.fit.get(pose + "_" + side, []))
 
 
 ## Shows a menu page and the music that belongs to it.
@@ -502,6 +512,58 @@ func calibrate() -> void:
 			set_arm(_reach.arm)
 		play_ui("finish")
 	menus.rebuild.call_deferred()
+
+
+## Turns the gloves so that they fit the player's fists: both arms straight ahead,
+## backs of the hands up, still for a moment.
+func align_fists() -> void:
+	if aligning or desktop or autotest:
+		return
+	aligning = true
+	menus.fit_note("Beide Fäuste gerade nach vorn\nstrecken, Handrücken nach oben …")
+	var time := 0.0
+	var still := 0.0
+	# A moment to put the arms up after pressing the button.
+	while still < 0.8 and time < LONGEST_MEASURING:
+		await get_tree().process_frame
+		var delta := get_process_delta_time()
+		time += delta
+		still = still + delta if time > 1.2 and _arms_ahead() else 0.0
+	aligning = false
+	if still >= 0.8:
+		for side: String in controllers:
+			var c: XRController3D = controllers[side]
+			settings.fit[String(c.pose) + "_" + side] = Hand.fit_from(c.global_basis, _shoulder(side), c.global_position)
+		settings.glove_lean = int(Hand.USUAL_LEAN)
+		settings.save()
+		_fit_hands()
+		play_ui("finish")
+		menus.fit_note("Passt! Fein einstellen kannst\ndu links mit dem Winkel.")
+		menus.refresh_lean()
+	else:
+		menus.fit_note("Nicht erkannt. Bitte noch einmal,\nArme lang nach vorn und ruhig.")
+
+
+## Where the player holds the fists, seen from the head, without the height.
+func _ahead() -> Vector3:
+	var middle: Vector3 = (hands["L"].global_position + hands["R"].global_position) / 2.0 - head.global_position
+	middle.y = 0.0
+	return middle
+
+
+func _shoulder(side: String) -> Vector3:
+	var ahead := _ahead().normalized()
+	return head.global_position + Vector3.DOWN * Reach.BELOW * player_height - ahead * Reach.BEHIND * player_height \
+		+ ahead.cross(Vector3.UP) * Reach.SHOULDER.x * player_height * (-1.0 if side == "L" else 1.0)
+
+
+## Both arms are long, ahead, at the height of the shoulders and still.
+func _arms_ahead() -> bool:
+	for side: String in hands:
+		var way: Vector3 = hands[side].global_position - _shoulder(side)
+		if way.length() < 0.25 * player_height or absf(way.y) > 0.35 * way.length() or hands[side].velocity.length() > 0.25:
+			return false
+	return _ahead().length() > 0.2 * player_height
 
 
 ## Height set by hand. The menus move once the settings are closed, so they
@@ -1097,19 +1159,29 @@ func _any_hand_tracked() -> bool:
 	return false
 
 
-## If a controller gives no pose, try the next pose action. Some runtimes
-## only provide some of them for some controllers.
+## Takes the best pose each controller gives. Some runtimes only provide some of
+## them for some controllers. The grip comes first and is taken again as soon as
+## it is back: the gloves would be at a wrong angle with any other.
 func _check_controller_poses(delta: float) -> void:
 	_pose_timer += delta
-	if _pose_timer < 1.5:
+	if _pose_timer < 0.5:
 		return
 	_pose_timer = 0.0
-	for side in controllers:
+	for side: String in controllers:
 		var c: XRController3D = controllers[side]
-		if c.get_has_tracking_data():
-			continue
-		var next: String = POSES[(POSES.find(c.pose) + 1) % POSES.size()]
-		c.pose = next
+		var best := best_pose(XRServer.get_tracker(c.tracker) as XRPositionalTracker)
+		if best != "" and best != c.pose:
+			c.pose = best
+			_fit_hands()
+
+
+static func best_pose(tracker: XRPositionalTracker) -> String:
+	if tracker:
+		for id: String in POSES:
+			var pose := tracker.get_pose(id)
+			if pose and pose.has_tracking_data:
+				return id
+	return ""
 
 
 func _on_controller_button(action: String) -> void:
@@ -1314,11 +1386,14 @@ func _shots() -> void:
 		["finale_burst", "neon_puls", "rhythmus", 0.12, "burst"],
 		# Seconds after the start of this exercise.
 		["aufwaermen_kreise", "morgenlicht", "warmup", 12.0, "ARME KREISEN"],
+		["aufwaermen_drehen", "morgenlicht", "warmup", 1.6, "OBERKÖRPER DREHEN"],
 		["aufwaermen_acht", "morgenlicht", "warmup", 2.0, "LIEGENDE ACHT"],
 		["aufwaermen_sterne", "morgenlicht", "warmup", 3.0, "STERNE GREIFEN"],
 		["aufwaermen_seite", "morgenlicht", "warmup", 1.8, "SEITSCHRITTE"],
 		["aufwaermen_tief", "morgenlicht", "warmup", 3.2, "TIEF UND HOCH"],
 		["aufwaermen_kombi", "morgenlicht", "warmup", 1.8, "ERSTE KOMBI"],
+		["cooldown_seite", "ausklang", "cooldown", 5.0, "SEITE DEHNEN"],
+		["cooldown_gross", "ausklang", "cooldown", 5.0, "GANZ GROSS"],
 		["cooldown_schulter", "ausklang", "cooldown", 4.0, "SCHULTER DEHNEN"],
 		["cooldown_brust", "ausklang", "cooldown", 2.0, "BRUST ÖFFNEN"],
 		["cooldown_atmen", "ausklang", "cooldown", 3.0, "TIEF ATMEN"],

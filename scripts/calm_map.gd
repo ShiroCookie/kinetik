@@ -10,14 +10,15 @@ class_name CalmMap
 
 ## Exercises and their share of the time. "arms" and "legs" stand for one of
 ## the exercises below. All shares are even: left and right take turns.
-const WARMUP := [["loosen", 8], ["middle", 6], ["middle", 6], ["middle", 6], ["combo", 8], ["ready", 4]]
-const COOLDOWN := [["flow", 6], ["stretch", 6], ["stretch", 6], ["breathe", 12]]
+const WARMUP := [["loosen", 6], ["twist", 4], ["middle", 6], ["middle", 6], ["middle", 6], ["combo", 6], ["ready", 4]]
+const COOLDOWN := [["flow", 6], ["one side", 8], ["both", 4], ["both", 4], ["breathe", 8]]
 
 ## [name, hint]
 const TEXTS := {
 	"circle": ["ARME KREISEN", "Folge dem Licht mit der Faust"],
 	"wings": ["FLÜGEL", "Arme weit auf und wieder zu"],
 	"eight": ["LIEGENDE ACHT", "Male die Acht nach"],
+	"twist": ["OBERKÖRPER DREHEN", "Arme mitschwingen, Hüfte locker"],
 	"jabs": ["LOCKERE SCHLÄGE", "Ganz leicht, den Arm lang machen"],
 	"stars": ["STERNE GREIFEN", "Berühren reicht"],
 	"steps": ["SEITSCHRITTE", "Zur Seite, dann den Stern greifen"],
@@ -25,15 +26,17 @@ const TEXTS := {
 	"combo": ["ERSTE KOMBI", ""],
 	"ready": ["DURCHATMEN", "Gleich geht es los"],
 	"flow": ["LANGSAM FLIESSEN", "Folge dem Licht, ganz ruhig"],
-	"over": ["SEITE DEHNEN", "Arm über den Kopf und halten"],
-	"across": ["SCHULTER DEHNEN", "Arm vor die Brust und halten"],
-	"wide": ["BRUST ÖFFNEN", "Arme weit auf und halten"],
-	"forward": ["RÜCKEN RUND", "Hände weit nach vorn und halten"],
-	"high": ["GANZ GROSS", "Nach oben strecken und halten"],
+	"over": ["SEITE DEHNEN", "Über den Kopf und zur Seite neigen"],
+	"across": ["SCHULTER DEHNEN", "Die andere Hand zieht den Arm heran"],
+	"wide": ["BRUST ÖFFNEN", "Arme weit auf, Brust raus, halten"],
+	"forward": ["RÜCKEN RUND", "Hände weit nach vorn schieben, halten"],
+	"high": ["GANZ GROSS", "Ganz hoch, Schultern mit, halten"],
 	"breathe": ["TIEF ATMEN", "Atme mit dem Ring"],
 	"rest": ["NUR NOCH ATMEN", "Lass die Arme hängen"],
 	"bye": ["GUT GEMACHT!", "Bis zum nächsten Mal"],
 }
+## A light is seen at most so many seconds before it starts.
+const SEEN := 2.6
 ## Places of the stars: outwards and up from the shoulder, 1 = the whole arm.
 const STARS := [[0.3, 0.75], [0.8, 0.15], [0.3, -0.6], [0.6, 0.55], [-0.45, 0.5], [0.65, -0.4]]
 
@@ -63,15 +66,26 @@ static func generate(track: Dictionary, mode: String, seed: int, without: Array 
 		if n > 0:
 			_add(events, names[i], bar * 2.0 + from * step, step, n, rng)
 	events.sort_custom(func(a, b): return a["t"] < b["t"])
+	_early(events)
 	return events
+
+
+## Every light shows up as early as possible, but not much before the hand is
+## free: two paths for one hand at once are confusing.
+static func _early(events: Array) -> void:
+	var free := {"L": 0.0, "R": 0.0}
+	for e in events:
+		if e["type"] == "flow":
+			e["preview"] = clampf(float(e["t"]) - free[e["hand"]] + 0.5, Flow.PREVIEW, SEEN)
+			free[e["hand"]] = float(e["t"]) + e["len"] + e.get("hold", 0.0)
 
 
 ## The exercises of today, in order.
 static func _choose(mode: String, without: Array, rng: RandomNumberGenerator) -> Array:
 	if mode == "cooldown":
-		var stretches := [["over", "across"][rng.randi() % 2], ["wide", "forward", "high"][rng.randi() % 3]]
-		_shuffle(stretches, rng)
-		return ["flow"] + stretches + ["breathe"]
+		var both := ["wide", "forward", "high"]
+		_shuffle(both, rng)
+		return ["flow", ["over", "across"][rng.randi() % 2], both[0], both[1], "breathe"]
 	var arms := ["jabs", "stars", "eight"]
 	_shuffle(arms, rng)
 	var middle := [arms[0], arms[1], arms[2]]
@@ -83,7 +97,7 @@ static func _choose(mode: String, without: Array, rng: RandomNumberGenerator) ->
 	# The knees come last, when the rest is warm.
 	if middle[0] == "squats":
 		middle.reverse()
-	return [["circle", "wings"][rng.randi() % 2]] + middle + ["combo", "ready"]
+	return [["circle", "wings"][rng.randi() % 2], "twist"] + middle + ["combo", "ready"]
 
 
 static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
@@ -100,6 +114,9 @@ static func _add(events: Array, id: String, t0: float, step: float, n: int, rng:
 	match id:
 		"circle", "wings", "eight":
 			_flows(events, id, t0, step, n, first, rng, 1.5 if id == "eight" else 2.0)
+		"twist":
+			for i in n / 2:
+				_both(events, t0 + i * 2 * step, "twist", 1.75 * step, {"turns": 1.5, "dir": 1.0 if i % 2 == 0 else -1.0})
 		"jabs":
 			_jabs(events, t0, step, n, first, rng)
 		"stars":
@@ -182,18 +199,17 @@ static func _jabs(events: Array, t0: float, step: float, n: int, first: String, 
 				events.append(MapGen._punch(t, _other(hand), "jab", y, x * (1.0 if hand == "L" else -1.0)))
 
 
-## Two stars per step: the same place left and right.
+## One star per step: the same place left and right, then two times both.
 static func _stars(events: Array, t0: float, step: float, n: int, first: String, rng: RandomNumberGenerator) -> void:
 	var places := STARS.duplicate()
 	_shuffle(places, rng)
 	for i in n:
 		var t := t0 + i * step
-		if i == n - 1:
-			_star(events, t, "L", STARS[0])
-			_star(events, t, "R", STARS[0])
-			return
-		_star(events, t, first, places[i % places.size()])
-		_star(events, t + 0.5 * step, _other(first), places[i % places.size()])
+		if i >= n - 2:
+			for hand: String in ["L", "R"]:
+				_star(events, t, hand, STARS[n - 1 - i])
+		else:
+			_star(events, t, first if i % 2 == 0 else _other(first), places[(i / 2) % places.size()])
 
 
 ## Around a wall to one side, and a star out there.
@@ -213,19 +229,20 @@ static func _squats(events: Array, t0: float, step: float, n: int) -> void:
 				_star(events, t0 + (i + 0.5) * step, hand, STARS[0])
 
 
-## Two slow combinations of the easy ones. Every other time the hands swap.
+## Slow combinations of the easy ones, two steps each: the same one twice with the
+## hands swapped, then a longer one.
 static func _combo(events: Array, t0: float, step: float, n: int, rng: RandomNumberGenerator) -> void:
 	var pairs := [0, 3]
 	var triples := [1, 2]
-	for i in n:
-		var id: int = pairs[rng.randi() % 2] if i == 0 else triples[rng.randi() % 2] if i == n / 2 else -1
+	for i in n / 2:
+		var id: int = pairs[rng.randi() % 2] if i == 0 else triples[rng.randi() % 2] if i == 2 else -1
 		if id >= 0:
-			events.append({"t": t0 + i * step, "type": "call", "combo": id})
+			events.append({"t": t0 + 2 * i * step, "type": "call", "combo": id})
 			pairs = [id, id]
 		var punches: Array = MapGen.COMBOS[pairs[0]][2]
 		for k in punches.size():
 			var hand: String = punches[k][0]
-			var e := MapGen._punch(t0 + (i + k * 0.25) * step, hand if i % 2 == 0 else _other(hand), punches[k][1], 0.0)
+			var e := MapGen._punch(t0 + (2 * i + k * 0.5) * step, hand if i % 2 == 0 else _other(hand), punches[k][1], 0.0)
 			e["group"] = i
 			e["of"] = punches.size()
 			events.append(e)
@@ -241,15 +258,17 @@ static func _ready_up(events: Array, t0: float, step: float, n: int) -> void:
 			events.append(MapGen._punch(t0 + (2 + 0.5 * k) * step, hand, "jab", 0.0))
 
 
-## Three steps each: move there and hold. One side after the other, or twice both.
+## Four steps each: move there and hold, long enough to feel it. One side after the
+## other, or both.
 static func _stretch(events: Array, path: String, t0: float, step: float, n: int, first: String) -> void:
-	for i in n / 3:
-		var t := t0 + i * 3 * step
-		var more := {"hold": 1.5 * step}
+	for i in n / 4:
+		var t := t0 + i * 4 * step
+		var more := {"hold": 2.5 * step}
 		if path in ["over", "across"]:
-			# Never one side more than the other.
-			if i < n / 6 * 2:
-				_flow(events, t, first if i % 2 == 0 else _other(first), path, step, more)
+			var hand := first if i % 2 == 0 else _other(first)
+			_flow(events, t, hand, path, step, more)
+			if path == "across":
+				_flow(events, t, _other(hand), "pull", step, more)
 		else:
 			_both(events, t, path, step, more)
 

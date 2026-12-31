@@ -51,6 +51,7 @@ var height_slider: PanelSlider
 var look_chips := {}
 var _look_panel: Node3D
 var _lean_label: Label3D
+var _fit_label: Label3D
 var _previews := {}
 var _preview_time := 0.0
 var _results_panel: Node3D
@@ -592,7 +593,17 @@ func _build_look() -> void:
 	_plus_minus(_look_panel, LOOKS[0][2] - 0.42, LOOKS[0][2] + 0.42, -0.83, func(d: int):
 		main.settings.glove_lean = clampi(main.settings.glove_lean + d * 5, -90, 90)
 		_apply_look())
+	_fit_label = _text(_look_panel, "Stehen die Handschuhe schief?", 40, Fx.MUTED, Vector3(LOOKS[1][2], -0.61, 0), 0.0016)
+	_chip(_look_panel, "Fäuste ausrichten", Vector2(1.0, 0.16), Fx.GOOD, Vector2(LOOKS[1][2], -0.83), func(): main.align_fists())
 	_button(p, "Zurück", Fx.MUTED, 42, LOW, func(): main.open_page("main"), "", "back")
+
+
+func fit_note(text: String) -> void:
+	_fit_label.text = text
+
+
+func refresh_lean() -> void:
+	_lean_label.text = tr("Winkel %d°") % main.settings.glove_lean
 
 
 func _choose_look(what: String, id: String) -> void:
@@ -611,7 +622,7 @@ func _refresh_look() -> void:
 	for what: String in look_chips:
 		for id: String in look_chips[what]:
 			look_chips[what][id].selected = id == set.get(what)
-	_lean_label.text = tr("Winkel %d°") % set.glove_lean
+	refresh_lean()
 	_show_preview("glove", _glove_preview())
 	_show_preview("orb", _orb_preview())
 	_show_preview("obstacle", _obstacle_preview("slant"))

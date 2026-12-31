@@ -27,9 +27,9 @@ Projekt selbst, es gibt also keine Lizenzprobleme.
 ## Stand: Prototyp
 
 - **Workout-Generator** für 10, 20 oder 30 Minuten, in den Einstellungen auch kürzer (ab 5) oder länger (bis 45). Er verbindet die Modi zu einem Training:
-  1. Aufwärmen aus kurzen Übungen, die von Mal zu Mal wechseln: Arme kreisen oder Flügel, Sterne greifen, lockere Schläge oder eine liegende Acht, Seitschritte, leichte Kniebeugen und eine erste langsame Kombi
+  1. Aufwärmen aus kurzen Übungen, die von Mal zu Mal wechseln: Arme kreisen oder Flügel, Oberkörper drehen, Sterne greifen, lockere Schläge oder eine liegende Acht, Seitschritte, leichte Kniebeugen und eine erste langsame Kombi
   2. Blöcke mit Rhythmus, Ausweichen, Kombis, Mix und Posen, die Intensität steigt erst und sinkt dann wieder
-  3. Cool-down ohne Schläge: langsame Bögen, zwei Dehnungen zum Halten und tiefes Atmen mit einem Ring, der wächst und schrumpft
+  3. Cool-down ohne Schläge: langsame Bögen, drei Dehnungen, die du lange hältst, und tiefes Atmen mit einem Ring, der wächst und schrumpft
   4. Zwischen den Blöcken eine kurze Verschnaufpause
 - **Lichter zum Folgen:** Beim Aufwärmen und im Cool-down führt ein Licht jede Hand über eine Spur aus kleinen Perlen. Tempo und Genauigkeit sind egal, es reicht, ungefähr mitzugehen. Die Übung steht groß vor dir, zusammen mit einer Lichtfigur, die sich bewegt wie du, so bleibt auch bei ausgestreckten Armen alles im Blick. Die Wege richten sich nach deiner Armlänge: Das Spiel misst sie vor dem ersten Aufwärmen (Arme kurz zur Seite strecken), in den Einstellungen gibt es dafür auch einen Regler.
 - **Kombis:** Boxkombinationen wie „Jab · Cross · Haken“ werden angesagt und vier Takte lang geübt. Saubere Kombinationen geben Extrapunkte.
@@ -121,7 +121,8 @@ kopiere die Datei aufs Gerät. Da der native Betrieb auf der Frame noch nicht
 getestet ist, bitte Erfahrungen als Issue melden.
 
 ### Handschuh sitzt schief?
-Unter **Aussehen** lässt sich der Winkel des Handschuhs in 5°-Schritten an deinen
+Stehen die Handschuhe schief, wähle unter **Aussehen** „Fäuste ausrichten“ und strecke
+beide Fäuste kurz gerade nach vorn. Das passt für jeden Controller. Danach lässt sich der Winkel des Handschuhs in 5°-Schritten an deinen
 Controller anpassen.
 
 ### Schärfer oder flüssiger auf der Steam Frame

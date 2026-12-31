@@ -16,6 +16,8 @@ var time := 0.0
 ## When the arms start to come up and when they are straight.
 var raise := INF
 var straight := INF
+## Fists straight ahead, and how the controllers are turned in them. INF = not.
+var ahead := Vector3.INF
 var problems: Array[String] = []
 
 
@@ -93,6 +95,24 @@ func _run() -> void:
 	_check(not main.game.paused, "headset: does not go on")
 	await _stop()
 
+	_poses()
+	# Gloves at a wrong angle: straight ahead with any controller after aligning.
+	for turned: Vector3 in [Vector3.ZERO, Vector3(-0.9, 0.4, 1.2)]:
+		_begin(INF, INF)
+		main.settings.fit = {}
+		ahead = turned
+		main.align_fists()
+		await _wait(func(): return not main.aligning)
+		for side: String in ["L", "R"]:
+			var glove: Basis = main.controllers[side].global_basis * main.hands[side].basis
+			_check((-glove.z).dot(Vector3.FORWARD) > 0.99 and glove.y.dot(Vector3.UP) > 0.99, "align: glove %s is at a wrong angle" % side)
+		_check(main.settings.fit.size() == 2, "align: not saved")
+	ahead = Vector3.INF
+	main.settings.fit = {}
+	main.align_fists()
+	await _wait(func(): return not main.aligning)
+	_check(main.settings.fit.is_empty(), "align: measured without arms ahead")
+
 	# The first warm-up asks and measures by itself.
 	_begin(2.5, 5.0)
 	_start("warmup", "warmup")
@@ -117,6 +137,17 @@ func _run() -> void:
 		print("MEASURE FAIL ", p)
 	print("MEASURETEST ", "OK" if problems.is_empty() else "FAILED")
 	quit(0 if problems.is_empty() else 1)
+
+
+## The grip comes back after a controller was away for a moment.
+func _poses() -> void:
+	var tracker := XRPositionalTracker.new()
+	_check(main.best_pose(tracker) == "", "poses: found one without tracking")
+	for id: String in ["aim", "grip"]:
+		tracker.set_pose(id, Transform3D.IDENTITY, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+		_check(main.best_pose(tracker) == id, "poses: %s not taken" % id)
+	tracker.invalidate_pose("grip")
+	_check(main.best_pose(tracker) == "aim", "poses: lost grip still in use")
 
 
 func _begin(from: float, to: float) -> void:
@@ -181,4 +212,10 @@ func move(delta: float) -> void:
 	var arm := ARM * lerpf(0.78, 1.0, clampf((time - raise) / (straight - raise), 0.0, 1.0)) if up else 0.05
 	for s: String in ["L", "R"]:
 		var side := -1.0 if s == "L" else 1.0
+		if ahead != Vector3.INF:
+			var c: Node3D = main.controllers[s]
+			c.global_position = Vector3(side * Reach.SHOULDER.x * HEIGHT, HEIGHT * Reach.SHOULDER.y, -ARM)
+			c.global_basis = Basis.from_euler(ahead)
+			main.hands[s].global_position = c.global_position
+			continue
 		main.hands[s].global_position = Vector3(side * (Reach.SHOULDER.x * HEIGHT + arm), HEIGHT * (Reach.SHOULDER.y if up else 0.45), 0)

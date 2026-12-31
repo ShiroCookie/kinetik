@@ -10,7 +10,7 @@ extends Node3D
 
 const TYPES := ["exercise", "flow", "breath"]
 ## Seconds an exercise is announced before it starts.
-const ANNOUNCE := 1.6
+const ANNOUNCE := 2.4
 ## Share of the beads for each rating. Generous on purpose.
 const PERFECT := 0.6
 const GOOD := 0.3
@@ -21,7 +21,7 @@ const RING_BIG := 1.15
 ## shoulders are shown, as a share of the body height.
 const AWAY := 2.4
 const LARGER := 1.5
-const SHOULDERS := 0.72
+const SHOULDERS := 0.67
 ## The figure stays so many seconds after the last light.
 const LINGER := 1.0
 ## How fast the exercises follow a player who has moved.
@@ -36,6 +36,8 @@ var _stand := Vector3.ZERO
 var _board: Node3D
 var _figure: Figure
 var _last_light := -9.0
+## How much of the depth of the fists the figure shows, see Flow.shown().
+var _depth := Flow.FLAT
 ## Measures the arms in the countdown of the first warm-up, otherwise null.
 var _reach: Reach
 ## The countdown belongs to the measuring, no other texts there.
@@ -59,7 +61,7 @@ func setup(p_game: Game) -> void:
 	var h: float = game.main.player_height
 	_title = Fx.label("", 110, Fx.GOOD.lightened(0.45), 0.0026)
 	# Higher than the hands of the figure ever get.
-	_title.position = Vector3(0, h * 1.6, -3.6)
+	_title.position = Vector3(0, h * 1.72, -3.6)
 	_title.outline_size = 26
 	add_child(_title)
 	_hint = Fx.label("", 60, Fx.TEXT, 0.0026)
@@ -162,7 +164,8 @@ func update(delta: float) -> void:
 			_rate(f)
 		if f.visible:
 			_last_light = now
-	_figure.update(_reach != null or now - _last_light < LINGER, _stand, game.main.head.global_position,
+	_depth = move_toward(_depth, 1.0 if flows.any(func(f): return f.path == "forward") else Flow.FLAT, delta)
+	_figure.update(_reach != null or now - _last_light < LINGER, _stand, game.main.head.global_position, _depth,
 		game.main.hands, game.main.player_height, game.main.arm_length(), delta)
 
 

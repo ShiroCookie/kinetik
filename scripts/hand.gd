@@ -4,6 +4,8 @@ extends Node3D
 ## moves it. Fast punches leave a short light trail.
 
 const TRAIL_POINTS := 10
+## Degrees the handle tips forward in most fists.
+const USUAL_LEAN := 15.0
 const TRAIL_MIN_SPEED := 1.5
 
 var side := "L"
@@ -63,12 +65,26 @@ func set_look(id: String) -> void:
 ## Places the hand on the controller. The OpenXR grip pose sits in the palm: its
 ## -Z axis runs along the handle towards the thumb, its -Y axis towards the
 ## knuckles. lean: degrees the handle tips forward in a relaxed fist.
-func fit_to_grip(lean: float) -> void:
+## pose: the pose the controller gives. Only "grip" is as above, the others point
+## where the controller points. fit: measured by fit_from(), [] = never.
+func fit_to(pose: String, lean: float, fit: Array) -> void:
 	var s := 1.0 if side == "L" else -1.0
-	# The axes of the grip pose, seen from the glove.
-	var grip := Basis(Vector3.UP, deg_to_rad(lean) * s) * Basis(Vector3(0, -s, 0), Vector3(0, 0, 1), Vector3(-s, 0, 0))
-	basis = grip.inverse()
+	if fit.size() == 4:
+		basis = Basis(Quaternion(fit[0], fit[1], fit[2], fit[3]).normalized()) * Basis(Vector3.UP, -deg_to_rad(lean - USUAL_LEAN) * s)
+	elif pose == "grip":
+		# The axes of the grip pose, seen from the glove.
+		basis = (Basis(Vector3.UP, deg_to_rad(lean) * s) * Basis(Vector3(0, -s, 0), Vector3(0, 0, 1), Vector3(-s, 0, 0))).inverse()
+	else:
+		basis = Basis(Vector3.UP, -deg_to_rad(lean - USUAL_LEAN) * s)
 	position = basis * Vector3(0, 0.01, -0.03)
+
+
+## How the glove sits on the controller if the player holds the arm straight out
+## with the back of the hand up. Works with every controller.
+static func fit_from(controller: Basis, shoulder: Vector3, fist: Vector3) -> Array:
+	var glove := Basis.looking_at(fist - shoulder, Vector3.UP)
+	var q := (controller.orthonormalized().inverse() * glove).get_rotation_quaternion()
+	return [q.x, q.y, q.z, q.w]
 
 
 ## 0..1: the glove glows more the higher the combo multiplier is.

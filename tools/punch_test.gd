@@ -15,6 +15,7 @@ const SPEED := 15.45 / Game.APPROACH
 ## Mixed-up directions may pass now and then: better generous than unfair.
 const CASES := [
 	["jab", "jab", "clean", 98], ["hook", "hook", "clean", 97], ["upper", "upper", "clean", 97],
+	["hook", "loose_hook", "clean", 98],
 	["hook", "jab", "not_clean", 94], ["upper", "jab", "not_clean", 97], ["jab", "hook", "not_clean", 85],
 	["jab", "guard", "none", 95], ["hook", "guard", "none", 95], ["upper", "guard", "none", 95],
 	["jab", "other_hand", "not_clean", 100], ["hook", "other_hand", "not_clean", 100],
@@ -120,6 +121,9 @@ func _punch(kind: String, movement: String, side: String, dt: float) -> String:
 		"side": -1.0 if side == "L" else 1.0, "speed": rng.randf_range(2.5, 7.5), "offset": rng.randf_range(-OFF_BEAT, OFF_BEAT),
 		"radius": rng.randf_range(0.36, 0.48), "aim": target.base + Vector3(rng.randf_range(-0.05, 0.05), rng.randf_range(-0.05, 0.05), rng.randf_range(-0.03, 0.03)),
 		"rise": rng.randf_range(-0.15, 0.15), "phase": rng.randf_range(0, TAU), "bob": rng.randf_range(0.03, 0.07)}
+	if movement == "loose_hook":
+		p.merge({"speed": rng.randf_range(1.8, 6.5), "radius": rng.randf_range(0.28, 0.6), "turn": rng.randf_range(-0.5, 0.5), "stop": rng.randf_range(-0.05, 0.5),
+			"rise": rng.randf_range(-0.2, 0.2), "offset": rng.randf_range(-0.18, 0.18), "aim": target.base + Vector3(0, rng.randf_range(-0.1, 0.2), rng.randf_range(-0.14, 0.14))}, true)
 	var result := "none"
 	var t := -0.7
 	while t < 0.3 and result == "none":
@@ -313,6 +317,12 @@ func _path(movement: String, t: float, p: Dictionary) -> Vector3:
 			var r: float = p["radius"]
 			var phi := clampf(PI / 2.0 + t * p["speed"] / r, 0.35, 2.4)
 			return aim + Vector3(side * r * cos(phi), p["rise"] * (phi - PI / 2.0), r - r * sin(phi))
+		"loose_hook":
+			# Like people who are tired or new to it: too high or low, too near or far,
+			# off the beat, pushed forward or pulled back, sometimes stopped early.
+			var r: float = p["radius"]
+			var phi := clampf(t * p["speed"] / r, -1.3, p["stop"] / r)
+			return aim + Vector3(-side * sin(phi) * r, p["rise"] * phi, r - r * cos(phi)).rotated(Vector3.UP, p["turn"] * side)
 		"upper":
 			var y := clampf(t * p["speed"], -0.35, 0.25)
 			return aim + Vector3(side * -0.1 * y, y, -y * 0.35)

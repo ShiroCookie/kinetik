@@ -12,7 +12,7 @@ const WITHOUTS := [[], ["squats"], ["dodging"], ["squats", "dodging", "guards", 
 const ARMS := [0.29, 0.35, 0.4]
 ## Degrees from straight ahead to each side, up (below the name of the exercise)
 ## and down, where the lights are shown.
-const VIEW := Vector3(30.0, 14.0, 26.0)
+const VIEW := Vector3(33.0, 18.0, 26.0)
 ## Actions per second over the whole block, and in any 5 seconds.
 const PER_SECOND := 1.0
 const PER_5_SECONDS := 7
@@ -57,6 +57,7 @@ func _init() -> void:
 					# The same path again and again: once is enough.
 					var same := e.duplicate()
 					same.erase("t")
+					same.erase("preview")
 					if known.has([mode, same]):
 						continue
 					known[[mode, same]] = true
@@ -69,7 +70,7 @@ func _init() -> void:
 							var p := Flow.point(e, i / 40.0, h, arm)
 							var reach := p.distance_to(Vector3(side * Reach.SHOULDER.x * h, Reach.SHOULDER.y * h, 0)) / arm
 							farthest = maxf(farthest, reach)
-							_check(reach <= Flow.FULL, "%s %s: too far away (%.2f at p=%.2f, %.2f m)" % [mode, e["path"], reach, i / 40.0, h])
+							_check(reach <= Flow.STRETCHES.get(e["path"], Flow.FULL), "%s %s: too far away (%.2f at p=%.2f, %.2f m)" % [mode, e["path"], reach, i / 40.0, h])
 							_check(p.y > 0.5 * h, "%s %s: too low" % [mode, e["path"]])
 							# Where it is shown, seen from the eyes.
 							var seen := p * Calm.LARGER + Vector3(0, h * (Calm.SHOULDERS - Calm.LARGER * Reach.SHOULDER.y - 0.93), -Calm.AWAY)
@@ -158,7 +159,7 @@ func _catch_up(tracks: Array) -> void:
 			for step_at in range(4, 80, 3):
 				var stand := Vector3(0.3, 0, 0)
 				var now := float(step_at)
-				while now < step_at + 8.0:
+				while now < step_at + 13.0:
 					stand = Calm.follow(stand, Vector3.ZERO, flows, now, 1.0 / 20.0)
 					now += 1.0 / 20.0
 				_check(stand.length() < 0.1, "%s: exercises stay behind (%.2f m)" % [mode, stand.length()])

@@ -61,6 +61,8 @@ var obstacle := "gate"
 var world := "mix"
 ## Degrees the glove is turned on the controller.
 var glove_lean := 15
+## How the gloves sit on the controllers, measured: {"grip_L": [x, y, z, w], …}.
+var fit := {}
 ## Mix pose walls into the dodging parts of a training.
 ## Off unless asked for: poses are hard. Saved under a new name, so the old
 ## default does not keep them on.
@@ -114,6 +116,8 @@ func load_file(p_path := PATH) -> void:
 		orb = _choice(d, "orb", orb, Skins.ORBS)
 		obstacle = _choice(d, "obstacle", obstacle, Skins.OBSTACLES)
 		glove_lean = clampi(int(d.get("glove_lean", glove_lean)), -90, 90)
+		var saved: Variant = d.get("fit", {})
+		fit = saved if saved is Dictionary else {}
 		poses = bool(d.get("poses_wanted", poses))
 		foveation = clampi(int(d.get("foveation", foveation)), 0, 3)
 		resolution = int(d.get("resolution", 0))
@@ -174,7 +178,7 @@ func save() -> void:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height, "arm_length": arm,
 			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "power": power, "weave": weave, "lengths": lengths,
 			"combos": combos, "focus": focus, "world": world, "language": language, "coach": coach, "voice": voice,
-			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "poses_wanted": poses, "foveation": foveation,
+			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "fit": fit, "poses_wanted": poses, "foveation": foveation,
 			"resolution": resolution, "msaa": smoothing, "refresh": refresh,
 			"tiles": tiles, "tiles_sure": tiles_sure, "tiles_test": tiles_test, "tiles_result": tiles_result}, " "))
 
