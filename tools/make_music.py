@@ -394,8 +394,8 @@ def sec(name, bars, energy):
 
 
 TRACKS = [
-    {"id": "morgenlicht", "title": "Morgenlicht", "role": "warmup", "bpm": 100, "seed": 11, "key": "c", "style": STYLES["soft"],
-     "sections": [sec("intro", 4, 0), sec("a", 12, 1), sec("b", 12, 1), sec("c", 8, 2), sec("outro", 4, 0)]},
+    {"id": "morgenlicht", "title": "Morgenlicht", "role": "warmup", "bpm": 112, "seed": 11, "key": "c", "style": STYLES["soft"],
+     "sections": [sec("intro", 4, 0), sec("a", 8, 1), sec("c", 12, 2), sec("outro", 4, 0)]},
     {"id": "neon_puls", "title": "Neon-Puls", "role": "main", "bpm": 128, "seed": 1, "key": "am", "style": STYLES["synthwave"],
      "sections": [sec("intro", 4, 0), sec("build", 8, 1), sec("drop", 16, 3), sec("break", 4, 0),
                   sec("drop2", 12, 3), sec("outro", 4, 1)]},

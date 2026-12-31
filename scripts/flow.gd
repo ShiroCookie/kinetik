@@ -11,6 +11,8 @@ extends Node3D
 ## exercise.
 const REACH := 0.17
 const DEPTH := 0.25
+## Where the depth is the exercise it counts more, but short of it is fine.
+const DEPTH_FORWARD := 0.6
 ## The furthest any path goes, as a share of the arm.
 const FULL := 0.96
 ## Stretches go to the end of the arm, or beyond: there the body has to help.
@@ -255,8 +257,7 @@ func touch(fist: Vector3, now: float) -> int:
 		if _got[i] == 1:
 			continue
 		var d := fist - _points[i]
-		if path != "forward":
-			d.z *= DEPTH
+		d.z *= DEPTH_FORWARD if path == "forward" else DEPTH
 		if d.length() < REACH:
 			_got[i] = 1
 			fresh += 1

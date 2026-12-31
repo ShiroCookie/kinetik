@@ -270,6 +270,8 @@ const EN := {
 	"Hände weit nach vorn schieben, halten": "Push your hands far forward, hold",
 	"GANZ GROSS": "TALL AS CAN BE",
 	"Ganz hoch, Schultern mit, halten": "All the way up, shoulders too, hold",
+	"BOXEN UND AUSWEICHEN": "PUNCH AND DODGE",
+	"Eins, zwei, ausweichen, Doppelschlag": "One, two, dodge, both fists",
 	"OBERKÖRPER DREHEN": "TURN YOUR BODY",
 	"Arme mitschwingen, Hüfte locker": "Let your arms swing, hips loose",
 	"TIEF ATMEN": "BREATHE DEEPLY",

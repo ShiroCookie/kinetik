@@ -369,7 +369,7 @@ func _refresh_free() -> void:
 # ---------------------------------------------------------------- settings
 
 ## Rows of the settings board from top to bottom.
-const ROWS := [0.55, 0.32, 0.09, -0.14, -0.37]
+const ROWS := [0.55, 0.32, 0.09, -0.14, -0.37, -0.6]
 const TABS := ["Körper", "Training", "Ton", "Grafik", "Akku"]
 const TIP := "Auf ein Feld zeigen und den Abzug drücken, Regler dabei ziehen"
 
@@ -408,6 +408,7 @@ func _build_settings() -> void:
 	_switches(t, 2, "", [["Ausweichen", "dodging"], ["Kniebeugen", "squats"], ["Pendeln", "weave"]])
 	_switches(t, 3, "", [["Posen", "poses"], ["Deckung", "guards"], ["Kraftschlag", "power"]])
 	_switches(t, 4, "Verlauf", [["Adaptiv", "adaptive"], ["Kombis", "combos"], ["Fokus", "focus"]])
+	_switches(t, 5, "", [["Aufwärmen", "warmup"], ["Cool-down", "cooldown"]])
 
 	t = _tab_nodes["Ton"]
 	_slider(t, 0, "Musik", [0, 10, 1], func(): return set.music, func(v: float): set.music = roundi(v), func(v: float): return "%d" % v)

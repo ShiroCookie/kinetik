@@ -31,8 +31,8 @@ func _init() -> void:
 	var highest := 0.0
 	var farthest := 0.0
 	var fastest := {"warmup": 0.0, "cooldown": 0.0}
-	for mode: String in ["warmup", "cooldown"]:
-		var own: Dictionary = tracks.filter(func(t): return t["role"] == mode)[0]
+	for own: Dictionary in _songs(tracks):
+		var mode: String = own["role"]
 		for seed in SEEDS:
 			for without: Array in WITHOUTS:
 				var events := MapGen.generate(own, mode, 1, seed, "", without)
@@ -108,6 +108,12 @@ func _init() -> void:
 	quit(0 if problems.is_empty() else 1)
 
 
+## The songs for it, the cool-down also in short.
+static func _songs(tracks: Array) -> Array:
+	var out := tracks.filter(func(t): return t["role"] in ["warmup", "cooldown"])
+	return out + out.filter(func(t): return t["role"] == "cooldown").map(CalmMap.shorter)
+
+
 ## A hand that is late, inexact and keeps the wrong distance still gets the full
 ## rating. One that just rests in front of the body does not.
 func _follow(tracks: Array) -> void:
@@ -115,8 +121,8 @@ func _follow(tracks: Array) -> void:
 	rng.seed = 1
 	var worst := 1.0
 	var resting := 0.0
-	for mode: String in ["warmup", "cooldown"]:
-		var own: Dictionary = tracks.filter(func(t): return t["role"] == mode)[0]
+	for own: Dictionary in _songs(tracks):
+		var mode: String = own["role"]
 		for seed in 20:
 			for e in MapGen.generate(own, mode, 1, seed):
 				if e["type"] != "flow":
@@ -149,14 +155,14 @@ static func _flow(e: Dictionary, own: Dictionary) -> Flow:
 ## Whoever takes a step to the side finds the exercises in place again soon. While
 ## leaning into a stretch they stay where they are.
 func _catch_up(tracks: Array) -> void:
-	for mode: String in ["warmup", "cooldown"]:
-		var own: Dictionary = tracks.filter(func(t): return t["role"] == mode)[0]
+	for own: Dictionary in _songs(tracks):
+		var mode: String = own["role"]
 		for seed in 20:
 			var flows: Array[Flow] = []
 			for e in MapGen.generate(own, mode, 1, seed):
 				if e["type"] == "flow":
 					flows.append(_flow(e, own))
-			for step_at in range(4, 80, 3):
+			for step_at in range(4, int(own["length"]) - 13, 3):
 				var stand := Vector3(0.3, 0, 0)
 				var now := float(step_at)
 				while now < step_at + 13.0:

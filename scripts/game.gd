@@ -6,6 +6,8 @@ extends Node3D
 signal finished(stats: Dictionary)
 
 ## Seconds a target is visible before it must be hit.
+## Seconds in which a shortened song fades out.
+const FADE := 5.0
 const APPROACH := 1.8
 const SPAWN_Z := -16.0
 ## Where targets are when they should be hit (in front of the player).
@@ -235,6 +237,8 @@ func _process(delta: float) -> void:
 	else:
 		combo_label.text = ""
 	_update_boost(delta)
+	if map.has("cut"):
+		music.volume_db = linear_to_db(clampf((length - song_time) / FADE, 0.001, 1.0))
 	_update_kcal(delta)
 	if not _told_end and length > 60.0 and not mode in ["warmup", "cooldown"] and song_time > length - 30.0:
 		_told_end = true

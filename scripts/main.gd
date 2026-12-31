@@ -615,12 +615,18 @@ func _tracks_with_role(role: String) -> Array:
 	return tracks.filter(func(t): return t["role"] == role)
 
 
+## Workouts up to so many minutes get a short cool-down.
+const SHORT := 10
+
+
 ## A guided workout: warm-up, main blocks with rising then falling
 ## intensity, cool-down. Blocks are added until the time is filled.
 ## only: just these modes, if the settings allow them. shift: easier or harder.
 func _plan_workout(minutes: int, only: Array = [], shift := 0) -> Array:
 	var warm: Dictionary = _tracks_with_role("warmup")[0]
 	var cool: Dictionary = _tracks_with_role("cooldown")[0]
+	if minutes <= SHORT:
+		cool = CalmMap.shorter(cool)
 	var mains := _tracks_with_role("main")
 	if not autotest:
 		mains.shuffle()
@@ -628,7 +634,17 @@ func _plan_workout(minutes: int, only: Array = [], shift := 0) -> Array:
 		return {"ausweichen": settings.dodging, "mix": settings.dodging, "kombi": settings.combos, "posen": settings.poses}.get(m, true))
 	if modes.any(func(m): return m in only):
 		modes = modes.filter(func(m): return m in only)
-	var budget := minutes * 60.0 - float(warm["length"]) - float(cool["length"])
+	elif minutes < SHORT:
+		# Only two songs: different ones each time, with more than punches.
+		if modes.size() > 2:
+			modes.erase("rhythmus")
+		if not autotest:
+			modes.shuffle()
+	var before := [{"track": warm, "mode": "warmup", "intensity": 1}] if settings.warmup else []
+	var after := [{"track": cool, "mode": "cooldown", "intensity": 1}] if settings.cooldown else []
+	var budget := minutes * 60.0
+	for b: Dictionary in before + after:
+		budget -= float(b["track"]["length"])
 	var middle: Array = []
 	var used := 0.0
 	var i := 0
@@ -643,9 +659,11 @@ func _plan_workout(minutes: int, only: Array = [], shift := 0) -> Array:
 			middle[k]["intensity"] = 1 if minutes >= 20 else 2
 		elif frac < 0.75 and minutes >= 20:
 			middle[k]["intensity"] = 3
+	if minutes < SHORT:
+		middle[-1]["intensity"] = 3
 	for b in middle:
 		b["intensity"] = clampi(int(b["intensity"]) + settings.level - 2 + shift, 1, 4)
-	return [{"track": warm, "mode": "warmup", "intensity": 1}] + middle + [{"track": cool, "mode": "cooldown", "intensity": 1}]
+	return before + middle + after
 
 
 func start_workout(minutes: int) -> void:
@@ -885,7 +903,27 @@ func _test_menus() -> void:
 			minutes += b["track"]["length"] / 60.0
 			planned = planned and (b["mode"] in ["warmup", "cooldown"] or FOCUS[PLAN[step][1]].is_empty() or b["mode"] in FOCUS[PLAN[step][1]])
 		planned = planned and absf(minutes - PLAN[step][0]) < 1.6
-	print("TEST plan ok=", planned)
+	# Five minutes are mostly action, with two different modes.
+	var quick := _plan_workout(5)
+	var all := 0.0
+	var action := 0.0
+	for b in quick:
+		all += b["track"]["length"]
+		action += 0.0 if b["mode"] in ["warmup", "cooldown"] else float(b["track"]["length"])
+	planned = planned and quick.size() == 4 and quick[1]["mode"] != quick[2]["mode"] and action / all > 0.55 and absf(all - 300.0) < 45.0
+	# Without warm-up and cool-down the time goes to the songs.
+	settings.warmup = false
+	settings.cooldown = false
+	for minutes: int in [5, 10, 30]:
+		var blocks := _plan_workout(minutes)
+		var sum := 0.0
+		for b in blocks:
+			sum += b["track"]["length"] / 60.0
+			planned = planned and not b["mode"] in ["warmup", "cooldown"]
+		planned = planned and absf(sum - minutes) < 1.6
+	settings.warmup = true
+	settings.cooldown = true
+	print("TEST plan ok=", planned, " 5 min: %.0f s, action %.0f %%" % [all, 100.0 * action / all])
 	# Every line is spoken in both languages.
 	var spoken := true
 	for l: String in Coach.LANGUAGES:
@@ -1385,11 +1423,12 @@ func _shots() -> void:
 		["finale", "neon_puls", "rhythmus", -3.0, "end"],
 		["finale_burst", "neon_puls", "rhythmus", 0.12, "burst"],
 		# Seconds after the start of this exercise.
-		["aufwaermen_kreise", "morgenlicht", "warmup", 12.0, "ARME KREISEN"],
+		["aufwaermen_kreise", "morgenlicht", "warmup", 5.0, "ARME KREISEN"],
 		["aufwaermen_drehen", "morgenlicht", "warmup", 1.6, "OBERKÖRPER DREHEN"],
 		["aufwaermen_acht", "morgenlicht", "warmup", 2.0, "LIEGENDE ACHT"],
 		["aufwaermen_sterne", "morgenlicht", "warmup", 3.0, "STERNE GREIFEN"],
 		["aufwaermen_seite", "morgenlicht", "warmup", 1.8, "SEITSCHRITTE"],
+		["aufwaermen_boxen", "morgenlicht", "warmup", 1.4, "BOXEN UND AUSWEICHEN"],
 		["aufwaermen_tief", "morgenlicht", "warmup", 3.2, "TIEF UND HOCH"],
 		["aufwaermen_kombi", "morgenlicht", "warmup", 1.8, "ERSTE KOMBI"],
 		["cooldown_seite", "ausklang", "cooldown", 5.0, "SEITE DEHNEN"],
