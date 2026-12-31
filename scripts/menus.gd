@@ -86,6 +86,7 @@ func _build() -> void:
 	_build_look()
 	_build_pause()
 	_build_results()
+	_build_player()
 	main.bench.build_page(self)
 	for p: Node3D in _pages.values():
 		p.visible = false
@@ -686,6 +687,17 @@ func _build_pause() -> void:
 	_button(p, "Weiter", Fx.GOOD, -32, 0.8, func(): main.resume())
 	_button(p, "Block\nüberspringen", Fx.LEFT, 0, 0.8, func(): main.skip_block())
 	_button(p, "Training\nbeenden", Fx.BAD, 32, 0.8, func(): main.end_session_early(), "", "back")
+
+
+## Before a workout, if the eyes are at another height than last time.
+func _build_player() -> void:
+	var p := _page("player")
+	var board := _board(p, Vector2(3.0, 0.95), Fx.LEFT, 0, 1.1, 2.6)
+	var title := _text(board, "SPIELT JEMAND ANDERES?", 90, Fx.TEXT, Vector3(0, 0.24, 0), 0.0018)
+	title.font = bold_font(6)
+	_text(board, "Deine Größe passt nicht zum letzten Mal.\nBitte gerade stehen und auswählen.", 60, Fx.MUTED, Vector3(0, -0.14, 0), 0.0018)
+	_button(p, "Jemand\nanderes", Fx.LEFT, -17, 0.72, func(): main.answer_player(true))
+	_button(p, "Ich bin's\nnoch", Fx.GOOD, 17, 0.72, func(): main.answer_player(false))
 
 
 # ---------------------------------------------------------------- results

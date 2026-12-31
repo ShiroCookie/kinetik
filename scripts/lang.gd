@@ -156,6 +156,10 @@ const EN := {
 	"Posen-Wand": "Pose wall",
 	# Pause and results
 	"Weiter": "Resume",
+	"SPIELT JEMAND ANDERES?": "IS SOMEBODY ELSE PLAYING?",
+	"Deine Größe passt nicht zum letzten Mal.\nBitte gerade stehen und auswählen.": "Your height differs from last time.\nPlease stand straight and choose.",
+	"Jemand\nanderes": "Somebody\nelse",
+	"Ich bin's\nnoch": "Still\nme",
 	"Block\nüberspringen": "Skip\nblock",
 	"Training\nbeenden": "End\nworkout",
 	"Nochmal": "Again",

@@ -37,6 +37,8 @@ var _reach_done := false
 var _menus_outdated := false
 var _eyes := []
 var _eyes_time := 0.0
+## The start of a workout that waits for answer_player().
+var _waiting := Callable()
 ## Trigger state per hand, and the slider it is dragging.
 var _pulled := {}
 var _dragging := {}
@@ -458,6 +460,9 @@ func _pause() -> void:
 func _on_worn(worn: bool) -> void:
 	_worn = worn
 	if worn:
+		# Maybe somebody else: what was seen before does not count.
+		_eyes.clear()
+		_eyes_time = 0.0
 		return
 	await get_tree().create_timer(OFF_SECONDS).timeout
 	if not _worn and game:
@@ -507,6 +512,8 @@ func calibrate() -> void:
 			# A workout has begun meanwhile: nothing may move now.
 			return
 		XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, true)
+		if _other_player():
+			settings.swap_body(_eye_height())
 		_measure_height()
 		if _reach.arm > 0.0:
 			set_arm(_reach.arm)
@@ -589,6 +596,32 @@ func set_arm(metres: float) -> void:
 	settings.save()
 
 
+## Are the eyes clearly higher or lower than those of the last player?
+func _other_player() -> bool:
+	var eye := _eye_height()
+	return eye > 0.0 and settings.eye > 0.0 and _eyes_time > 1.5 and absf(eye - settings.eye) > Settings.SAME_EYE
+
+
+## The answer to the page "player", then the workout starts. Only asked, never
+## decided alone: sitting or a new floor height look the same from here.
+func answer_player(other: bool) -> void:
+	var eye := _eye_height()
+	if eye > 0.0:
+		if not other:
+			settings.eye = eye
+		elif settings.swap_body(eye):
+			player_height = clampf(settings.height, MIN_HEIGHT, MAX_HEIGHT)
+		else:
+			_measure_height()
+	settings.save()
+	if other:
+		menus.rebuild()
+	var start := _waiting
+	_waiting = Callable()
+	if start.is_valid():
+		start.call()
+
+
 ## Remembers the eye heights of the last seconds.
 func _watch_eyes(delta: float) -> void:
 	_eyes.append([head.position.y, delta])
@@ -597,15 +630,22 @@ func _watch_eyes(delta: float) -> void:
 		_eyes_time -= _eyes.pop_front()[1]
 
 
-func _measure_height() -> void:
+## Eye height standing straight, 0 = unknown.
+func _eye_height() -> float:
 	# Nearly the highest value of the last seconds: looking down or bending
 	# lowers the eyes, standing straight is what counts.
 	var ys := _eyes.map(func(e): return e[0])
 	ys.sort()
 	var eye: float = ys[int((ys.size() - 1) * 0.9)] if not ys.is_empty() else head.position.y
 	# Eye height is about 93 % of body height. Ignore a headset lying around.
-	if eye < 1.0:
+	return eye if eye >= 1.0 else 0.0
+
+
+func _measure_height() -> void:
+	var eye := _eye_height()
+	if eye == 0.0:
 		return
+	settings.eye = eye
 	player_height = clampf(eye / 0.93, MIN_HEIGHT, MAX_HEIGHT)
 	settings.height = player_height
 	settings.save()
@@ -721,6 +761,14 @@ func repeat_session() -> void:
 
 ## blocks: [{track, mode, intensity}]. options: see Game.start().
 func _start_session(kind: String, blocks: Array, options := {}) -> void:
+	if not desktop and not autotest:
+		if _other_player():
+			_waiting = _start_session.bind(kind, blocks, options)
+			menus.show_page("player")
+			return
+		if settings.eye == 0.0:
+			settings.eye = _eye_height()
+			settings.save()
 	session = {"kind": kind, "blocks": blocks, "options": options, "index": 0, "totals": {}, "carry": 0,
 		"technique": Technique.new(), "before": store.technique.duplicate(true)}
 	menu_music.stop()
@@ -1406,6 +1454,7 @@ func _shots() -> void:
 		["ergebnis", "results", "", 0.0],
 		["songauswahl", "page", "free", 0.0],
 		["einstellungen", "page", "settings", 0.0, "Training"],
+		["spieler", "page", "player", 0.0],
 		["einstellungen_ton", "page", "settings", 0.0, "Ton"],
 		["arena_stadt", "bruchwerk", "rhythmus", 24.0],
 		["arena_weltall", "hoehenflug", "mix", 30.0],

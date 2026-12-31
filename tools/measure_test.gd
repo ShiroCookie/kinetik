@@ -16,6 +16,8 @@ var time := 0.0
 ## When the arms start to come up and when they are straight.
 var raise := INF
 var straight := INF
+## Height of who wears the headset.
+var tall := HEIGHT
 ## Fists straight ahead, and how the controllers are turned in them. INF = not.
 var ahead := Vector3.INF
 var problems: Array[String] = []
@@ -95,6 +97,7 @@ func _run() -> void:
 	_check(not main.game.paused, "headset: does not go on")
 	await _stop()
 
+	await _players()
 	_poses()
 	# Gloves at a wrong angle: straight ahead with any controller after aligning.
 	for turned: Vector3 in [Vector3.ZERO, Vector3(-0.9, 0.4, 1.2)]:
@@ -147,6 +150,52 @@ func _run() -> void:
 	quit(0 if problems.is_empty() else 1)
 
 
+## Somebody else puts the headset on, and the first player comes back.
+func _players() -> void:
+	_begin(INF, INF)
+	main.settings.bodies = []
+	main.settings.arm = ARM
+	# Height corrected by hand: still the same player.
+	main.set_height(1.85)
+	for change: Array in [[HEIGHT, false], [HEIGHT - 0.03, false], [1.6, true]]:
+		await _put_on(change[0])
+		_start("main", "mix")
+		_check((main.menus.page == "player") == change[1] and (main.game == null) == change[1], "players: %.2f m, page %s" % [change[0], main.menus.page])
+		if main.game:
+			await _stop()
+	# Sitting or a new floor: nothing changes, and no second question.
+	main.answer_player(false)
+	_check(main.game != null and main.player_height == 1.85 and main.settings.arm == ARM, "players: changed although the same")
+	await _stop()
+	_start("main", "mix")
+	_check(main.game != null, "players: asks again")
+	await _stop()
+	# Another one: measured anew. Then the first one is back.
+	await _put_on(1.95)
+	_start("main", "mix")
+	main.answer_player(true)
+	_check(main.game != null and absf(main.player_height - 1.95) < 0.02 and main.arm_unknown(), "players: other one has height %.2f, arm %.2f" % [main.player_height, main.settings.arm])
+	await _stop()
+	main.set_arm(0.7)
+	await _put_on(1.6)
+	_start("main", "mix")
+	main.answer_player(true)
+	_check(main.player_height == 1.85 and main.settings.arm == ARM, "players: first one not known, height %.2f, arm %.2f" % [main.player_height, main.settings.arm])
+	await _stop()
+	var saved := Settings.new()
+	saved.load_file(FILE)
+	_check(saved.bodies.size() == 1 and absf(saved.bodies[0]["arm"] - 0.7) < 0.001 and absf(saved.eye - 1.6 * 0.93) < 0.01, "players: not in the file")
+	await _put_on(HEIGHT)
+
+
+func _put_on(height: float) -> void:
+	main._on_worn(false)
+	tall = height
+	main._on_worn(true)
+	var from := time
+	await _wait(func(): return time > from + 3.2)
+
+
 ## The grip comes back after a controller was away for a moment.
 func _poses() -> void:
 	var tracker := XRPositionalTracker.new()
@@ -163,6 +212,7 @@ func _begin(from: float, to: float) -> void:
 	raise = from
 	straight = to
 	main.settings.arm = 0.0
+	main.settings.eye = 0.0
 	main.settings.height = HEIGHT
 	main.player_height = HEIGHT
 
@@ -214,7 +264,7 @@ func _check(good: bool, text: String) -> void:
 
 func move(delta: float) -> void:
 	time += delta
-	main.head.global_position = Vector3(0, HEIGHT * 0.93, -AHEAD)
+	main.head.global_position = Vector3(0, tall * 0.93, -AHEAD)
 	# Hanging down, then out to the sides with bent elbows that get straight.
 	var up := time >= raise
 	var arm := ARM * lerpf(0.78, 1.0, clampf((time - raise) / (straight - raise), 0.0, 1.0)) if up else 0.05

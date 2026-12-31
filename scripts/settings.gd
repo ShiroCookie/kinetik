@@ -86,6 +86,14 @@ var tiles := false
 var tiles_sure := false
 var tiles_test := 0.0
 var tiles_result: Array = []
+## Eye height of the player when last measured, 0 = never. Not the same as height,
+## which may be corrected by hand.
+var eye := 0.0
+## Others who play here: [{"eye", "height", "arm", "weight"}], see swap_body().
+var bodies: Array = []
+## Eyes this close belong to the same person: shoes and posture change a bit.
+const SAME_EYE := 0.05
+const MOST_BODIES := 6
 var path := PATH
 
 
@@ -109,6 +117,10 @@ func load_file(p_path := PATH) -> void:
 		power = bool(d.get("power", power))
 		weave = bool(d.get("weave", weave))
 		lengths = clampi(int(d.get("lengths", lengths)), 0, LENGTHS.size() - 1)
+		eye = float(d.get("eye", 0.0))
+		var others: Variant = d.get("bodies", [])
+		if others is Array:
+			bodies = others.filter(func(b): return b is Dictionary and b.has_all(["eye", "height", "arm", "weight"]))
 		combos = bool(d.get("combos", combos))
 		warmup = bool(d.get("warmup", warmup))
 		cooldown = bool(d.get("cooldown", cooldown))
@@ -177,12 +189,32 @@ func apply_look() -> void:
 	Skins.warm_up()
 
 
+## Somebody else plays: keeps the values of the last player and brings back those
+## of the new one. Returns false if nobody knows them yet.
+func swap_body(now: float) -> bool:
+	var known := bodies.filter(func(b): return absf(b["eye"] - now) <= SAME_EYE)
+	known.sort_custom(func(a, b): return absf(a["eye"] - now) < absf(b["eye"] - now))
+	if not known.is_empty():
+		bodies.erase(known[0])
+	bodies.append({"eye": eye, "height": height, "arm": arm, "weight": weight})
+	while bodies.size() > MOST_BODIES:
+		bodies.pop_front()
+	eye = now
+	arm = 0.0
+	if known.is_empty():
+		return false
+	height = float(known[0]["height"])
+	arm = float(known[0]["arm"])
+	weight = int(known[0]["weight"])
+	return true
+
+
 func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"music": music, "sfx": sfx, "level": level, "adaptive": adaptive, "height": height, "arm_length": arm,
 			"weight": weight, "dodging": dodging, "squats": squats, "guards": guards, "power": power, "weave": weave, "lengths": lengths,
-			"combos": combos, "warmup": warmup, "cooldown": cooldown, "focus": focus, "world": world, "language": language, "coach": coach, "voice": voice,
+			"eye": eye, "bodies": bodies, "combos": combos, "warmup": warmup, "cooldown": cooldown, "focus": focus, "world": world, "language": language, "coach": coach, "voice": voice,
 			"glove": glove, "orb": orb, "obstacle": obstacle, "glove_lean": glove_lean, "fit": fit, "poses_wanted": poses, "foveation": foveation,
 			"resolution": resolution, "msaa": smoothing, "refresh": refresh,
 			"tiles": tiles, "tiles_sure": tiles_sure, "tiles_test": tiles_test, "tiles_result": tiles_result}, " "))
