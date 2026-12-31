@@ -124,6 +124,14 @@ func _run() -> void:
 	_start("warmup", "warmup")
 	_check(not main.game.calm.asked, "warm-up: asks again although it knows")
 	await _stop()
+	# With the warm-up switched off the cool-down asks.
+	_begin(2.5, 5.0)
+	_start("cooldown", "cooldown")
+	_check(main.game.calm.asked, "cool-down: did not ask")
+	await _wait(func(): return main.settings.arm > 0.0 or main.game.song_time > 0.0)
+	_check(main.game.song_time < 0.0, "cool-down: too late")
+	_right("cool-down")
+	await _stop()
 	# Nobody does it: it goes on with the usual length and asks next time.
 	_begin(INF, INF)
 	_start("warmup", "warmup")

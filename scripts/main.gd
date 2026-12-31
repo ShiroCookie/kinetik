@@ -579,7 +579,7 @@ func arm_length() -> float:
 	return settings.arm if settings.arm > 0.0 else Reach.usual(player_height)
 
 
-## Should the warm-up measure the arms first?
+## Should the warm-up, or the cool-down without one, measure the arms first?
 func arm_unknown() -> bool:
 	return settings.arm <= 0.0 and not desktop and not autotest
 
@@ -750,7 +750,7 @@ func _start_block() -> void:
 			# The quiet moment after the finale is a part of it.
 			if blocks[idx - 1]["mode"] not in ["warmup", "cooldown"]:
 				lead -= Finale.CALM
-	if b["mode"] == "warmup" and arm_unknown():
+	if b["mode"] in ["warmup", "cooldown"] and arm_unknown():
 		# Time to stretch out the arms once, see Calm.
 		lead = 10.0
 	game = Game.new()

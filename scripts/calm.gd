@@ -78,7 +78,7 @@ func setup(p_game: Game) -> void:
 	_figure = Figure.new()
 	_board.add_child(_figure)
 	_place_board()
-	if game.mode == "warmup" and game.main.arm_unknown():
+	if game.main.arm_unknown():
 		_reach = Reach.new(h)
 		asked = true
 		_show_exercise({"text": "ARME ZUR SEITE", "hint": "Ganz lang machen und kurz halten"})
